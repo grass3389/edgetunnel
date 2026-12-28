@@ -18,11 +18,12 @@ A fork of [cmliu/edgetunnel](https://github.com/cmliu/edgetunnel) that adds choo
 | | Upstream | This fork |
 | :--- | :--- | :--- |
 | Exit choice | One global `PROXYIP` / SOCKS5 per path | Named regions via [`REGIONS`](#-exit-regions), selected per node with `/region=jp` |
-| Exit pools | Single proxy | Several exits per region, sticky per site, 5 s failover, 60 s cooldown on a failed exit |
+| Exit pools | Single proxy | Several exits per region, sticky per site (or random per connection with `EXIT_ROTATE=1`), 5 s failover, 60 s cooldown on a failed exit |
 | Cloudflare exits by location | ❌ | `do=<hint>` runs the tunnel in a Durable Object placed in that area |
 | Cloudflare exits by country | ❌ | `/sub?...&per_exit=1&country=sg` finds and remembers exits in that country, no config needed |
 | One IP per node | ❌ | `&unique=1` keeps only exits with distinct IPs, and node names show each exit's IP |
 | Stable per-exit nodes | ❌ | `per_exit=1` gives fixed node names (`JP-1`, `SG-2`, ...) that survive refreshes |
+| Update check in the admin page | Compares with upstream | Compares with and downloads from this fork |
 | Releases | Download the repo zip | [GitHub releases](https://github.com/liveinaus/edgetunnel/releases/latest) with `_worker.js`, a Pages zip and `wrangler.toml` |
 | Deploy | Workers / Pages | Wrangler `--no-bundle` for full features (adds the `EXIT` Durable Object); Workers / Pages still work without `do=` and `country=` |
 
@@ -160,6 +161,7 @@ Pages cannot define Durable Objects, so `do=` regions and `country=` exits are u
 | **PROXY_CONCURRENT_DIAL** | ❌ | `1` | **反代并发拨号数**，默认值为`1`；数值越高连接速度越快，但 IP 切换也越频繁 |
 | **REGIONS** | ❌ | `JP\|socks5://user:pass@1.2.3.4:1080` | Exit regions, one `label\|exit` per line. See [Exit regions](#-exit-regions) |
 | **EXIT_SHARDS** | ❌ | `4` | EXIT objects per location hint for `do=` regions, default `4` |
+| **EXIT_ROTATE** | ❌ | `1` or `true` | Pick a random exit for every new connection instead of one per site, default off. See [Exit rotation](#exit-rotation) |
 
 ### 🌏 Exit regions
 
@@ -247,6 +249,15 @@ EU|do=eeur
 - A Cloudflare-hosted site cannot be reached from a Cloudflare IP directly, so add a `label|proxyip` line to the region if those sites matter; it is used as the fallback.
 - With several `do=` lines, `/region=eu.1` picks the first hint and `/region=eu` picks one at random.
 - `EXIT_SHARDS` (default `4`) spreads concurrent tunnels over that many objects per hint.
+
+#### Exit rotation
+
+By default a node keeps the same exit for the same site, which suits logins. Set `EXIT_ROTATE` to `1` to draw a random exit for every new connection, for both proxy pools and ProxyIPs:
+
+- One connection keeps its IP. A page that opens several connections may show several IPs.
+- The draw stays inside the region's pool, so `region=jp` still exits in JP. A pool with one exit has nothing to rotate to.
+- Failover still applies. A pinned node (`/region=jp.2`, or any `per_exit=1` node) of a proxy region keeps its own exit.
+- `do=` and `country=` exits are not affected.
 
 #### Subscription parameters
 

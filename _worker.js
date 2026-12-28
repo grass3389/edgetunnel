@@ -6,7 +6,7 @@ const Pages静态页面 = 'https://edt-pages.github.io', EDT_版本号 = Number(
 const WS早期数据最大字节 = 8 * 1024, WS早期数据最大头长度 = Math.ceil(WS早期数据最大字节 * 4 / 3) + 4;
 const 上行合包目标字节 = 20 * 1024, 上行队列最大字节 = 16 * 1024 * 1024, 上行队列最大条目 = 4096;
 const 下行Grain包字节 = 32 * 1024, 下行Grain尾部阈值 = 512, 下行Grain低水位字节 = Math.max(4096, 下行Grain尾部阈值 * 12), 下行Grain最大等待轮次 = 4;
-let TCP并发拨号数 = 2, 反代并发拨号数 = 1, 预加载竞速拨号 = false;
+let TCP并发拨号数 = 2, 反代并发拨号数 = 1, 预加载竞速拨号 = false, 出口轮换 = false;
 ///////////////////////////////////////////////////////查杀特征码///////////////////////////////////////////////
 const 特征码字典 = [
 	(Proxy.name + "IP").toUpperCase(),
@@ -38,6 +38,7 @@ const 主程序 = {
 		const 访问路径 = url.pathname.slice(1).toLowerCase();
 		调试日志打印 = ['1', 'true'].includes(env.DEBUG) || 调试日志打印;
 		预加载竞速拨号 = ['1', 'true'].includes(env.PRELOAD_RACE_DIAL) || 预加载竞速拨号;
+		出口轮换 = ['1', 'true'].includes(String(env.EXIT_ROTATE || '').toLowerCase());
 		反代并发拨号数 = Math.max(1, Number(env.PROXY_CONCURRENT_DIAL) || 反代并发拨号数);
 		TCP并发拨号数 = Math.max(1, Number(env.TCP_CONCURRENT_DIAL) || TCP并发拨号数);
 		if (!env.TCP_CONCURRENT_DIAL && TCP并发拨号数 !== 1 && 识别运营商(request) === 'cmcc') TCP并发拨号数 = 1;
@@ -305,7 +306,7 @@ const 主程序 = {
 					}
 
 					ctx.waitUntil(请求日志记录(env, request, 访问IP, 'Admin_Login', config_JSON));
-					return fetch(Pages静态页面 + '/admin' + url.search);
+					return 改版管理页(await fetch(Pages静态页面 + '/admin' + url.search));
 				} else if (访问路径 === 'logout' || uuidRegex.test(访问路径)) {//清除cookie并跳转到登录页面
 					const 响应 = new Response('重定向中...', { status: 302, headers: { 'Location': '/login' } });
 					响应.headers.set('Set-Cookie', 'auth=; Path=/; Max-Age=0; HttpOnly');
@@ -2382,13 +2383,14 @@ function 字符串哈希(文本) {
 	return h >>> 0;
 }
 
-// Rendezvous hashing per root domain, so adding or removing an exit only moves the sites that were on it
+// Rendezvous hashing per root domain, so adding or removing an exit only moves the sites that were on it.
+// EXIT_ROTATE draws a new order per connection instead; a pinned exit and the cooldown still come first.
 function 排序出口池(出口池, 目标域名, UUID, 首选出口 = null) {
 	const 根域名 = String(目标域名).includes('.') ? String(目标域名).split('.').slice(-2).join('.') : String(目标域名);
 	const 现在 = Date.now();
 	const 冷却中 = (出口) => 现在 - (出口失败记录.get(出口键(出口)) || 0) < 出口冷却毫秒;
 	return 出口池
-		.map(出口 => ({ 出口, 首选: 出口 === 首选出口, 分数: 字符串哈希(根域名 + UUID + 出口键(出口)), 冷却: 冷却中(出口) }))
+		.map(出口 => ({ 出口, 首选: 出口 === 首选出口, 分数: 出口轮换 ? Math.random() : 字符串哈希(根域名 + UUID + 出口键(出口)), 冷却: 冷却中(出口) }))
 		.sort((a, b) => (a.冷却 - b.冷却) || (b.首选 - a.首选) || (b.分数 - a.分数))
 		.map(x => x.出口);
 }
@@ -6442,6 +6444,27 @@ async function 请求优选API(urls, 默认端口 = '443', uid = "000000", 超�
 	return [Array.from(results), LINK数组, 需要订阅转换订阅URLs, Array.from(反代IP池)];
 }
 
+// The hosted admin page checks for updates and downloads the worker from upstream; a script in front sends
+// those requests to this fork. The page itself is streamed through: rewriting 1.4 MB exceeds the free plan's CPU limit.
+function 改版管理页(响应) {
+	if (!响应.ok || !响应.body) return 响应;
+	const headers = new Headers(响应.headers);
+	for (const 头 of ['Content-Encoding', 'Content-Length', 'ETag']) headers.delete(头);
+	const 脚本 = `<!DOCTYPE html><script>(()=>{const r=u=>typeof u==='string'?u.replace('.com/${特征码字典[1]}/${'edge' + 'tunnel'}/','.com/liveinaus/${'edge' + 'tunnel'}/'):u,f=window.fetch,o=window.open;window.fetch=(u,...a)=>f.call(window,r(u),...a);window.open=(u,...a)=>o.call(window,r(u),...a)})()</script>`;
+	const { readable, writable } = new TransformStream();
+	(async () => {
+		const 写入器 = writable.getWriter();
+		await 写入器.write(new TextEncoder().encode(脚本));
+		// The page's BOM would no longer be at the start, and would end <head> early there
+		const 读取器 = 响应.body.getReader(), { value: 首块 } = await 读取器.read();
+		if (首块) await 写入器.write(首块[0] === 0xEF && 首块[1] === 0xBB && 首块[2] === 0xBF ? 首块.subarray(3) : 首块);
+		读取器.releaseLock();
+		写入器.releaseLock();
+		await 响应.body.pipeTo(writable);
+	})().catch(e => log(`[管理页] 传输中断: ${e?.message || e}`));
+	return new Response(readable, { status: 响应.status, headers });
+}
+
 // REGIONS: one "label|exit" per line; repeat a label to pool several exits for that region.
 // An exit is a proxy path segment (socks5=, gs5=, http://, ...), a ProxyIP host, or do=<location hint>
 // for a Cloudflare exit in that location (needs the EXIT Durable Object binding).
@@ -6828,8 +6851,10 @@ async function 解析地址端口(proxyIP, 目标域名 = 'dash.cloudflare.com',
 	const 排序后数组 = 所有反代数组.sort((a, b) => a[0].localeCompare(b[0]));
 	const 目标根域名 = 目标域名.includes('.') ? 目标域名.split('.').slice(-2).join('.') : 目标域名;
 	let 随机种子 = [...(目标根域名 + UUID)].reduce((a, c) => a + c.charCodeAt(0), 0);
-	log(`[反代解析] 随机种子: ${随机种子}\n目标站点: ${目标根域名}`)
-	const 洗牌后 = [...排序后数组].sort(() => (随机种子 = (随机种子 * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff - 0.5);
+	log(`[反代解析] ${出口轮换 ? '每次连接轮换' : `随机种子: ${随机种子}`}\n目标站点: ${目标根域名}`)
+	const 洗牌后 = 出口轮换
+		? 排序后数组.map(项 => ({ 项, 分数: Math.random() })).sort((a, b) => a.分数 - b.分数).map(x => x.项)
+		: [...排序后数组].sort(() => (随机种子 = (随机种子 * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff - 0.5);
 	const 解析结果 = 洗牌后.slice(0, 8);
 	log(`[反代解析] 解析完成 总数: ${解析结果.length}个\n${解析结果.map(([ip, port], index) => `${index + 1}. ${ip}:${port}`).join('\n')}`);
 	return 解析结果;
