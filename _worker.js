@@ -2,7 +2,10 @@
 let config_JSON, 缓存SOCKS5白名单 = null, 调试日志打印 = false, 出口地区表 = new Map();
 let SOCKS5白名单 = ['*tapecontent.net', '*cloudatacdn.com', '*loadshare.org', '*cdn-centaurus.com', 'scholar.google.com'];
 const Pages静态页面 = 'https://edt-pages.github.io', EDT_版本号 = Number(String(Version).replace(/\D+/g, ''));
-const 地区节点名 = (代码) => { const c = String(代码).toUpperCase(); const 名 = {DE:'德国',NL:'荷兰',US:'美国',FI:'芬兰',PL:'波兰',FR:'法国',GB:'英国',CH:'瑞士',LV:'拉脱维亚',CA:'加拿大',SG:'新加坡',SE:'瑞典',JP:'日本',KR:'韩国',RU:'俄罗斯',HK:'香港',TW:'台湾',IN:'印度',MY:'马来西亚',BR:'巴西',AT:'奥地利',CZ:'捷克',IT:'意大利',RO:'罗马尼亚',ES:'西班牙',PT:'葡萄牙',AU:'澳大利亚',NZ:'新西兰',IE:'爱尔兰',DK:'丹麦',NO:'挪威',BE:'比利时',LU:'卢森堡',EE:'爱沙尼亚',LT:'立陶宛',SK:'斯洛伐克',SI:'斯洛文尼亚',HR:'克罗地亚',HU:'匈牙利',BG:'保加利亚',GR:'希腊',TR:'土耳其',UA:'乌克兰',IL:'以色列',AE:'阿联酋',TH:'泰国',VN:'越南',PH:'菲律宾',ID:'印度尼西亚',MX:'墨西哥',AR:'阿根廷',CL:'智利',CO:'哥伦比亚',ZA:'南非'}[c] || c; const 旗 = [...c].map(ch => String.fromCodePoint(127397 + ch.charCodeAt(0))).join(''); return `${旗} ${名}`; };
+const 地区节点名 = (代码) => { const c = String(代码).toUpperCase(); const 名 = {DE:'德国',NL:'荷兰',US:'美国',FI:'芬兰',PL:'波兰',FR:'法国',GB:'英国',CH:'瑞士',LV:'拉脱维亚',CA:'加拿大',SG:'新加坡',SE:'瑞典',JP:'日本',KR:'韩国',RU:'俄罗斯',HK:'香港',TW:'台湾',IN:'印度',MY:'马来西亚',BR:'巴西',AT:'奥地利',CZ:'捷克',IT:'意大利',RO:'罗马尼亚',ES:'西班牙',PT:'葡萄牙',AU:'澳大利亚',NZ:'新西兰',IE:'爱尔兰',DK:'丹麦',NO:'挪威',BE:'比利时',LU:'卢森堡',EE:'爱沙尼亚',LT:'立陶宛',SK:'斯洛伐克',SI:'斯洛文尼亚',HR:'克罗地亚',HU:'匈牙利',BG:'保加利亚',GR:'希腊',TR:'土耳其',UA:'乌克兰',IL:'以色列',AE:'阿联酋',TH:'泰国',VN:'越南',PH:'菲律宾',ID:'印度尼西亚',MX:'墨西哥',AR:'阿根廷',CL:'智利',CO:'哥伦比亚',ZA:'南非'}[c] || c; const 旗 = /^[A-Z]{2}$/.test(c) ? [...c].map(ch => String.fromCodePoint(127397 + ch.charCodeAt(0))).join('') : ''; return 旗 ? `${旗} ${名}` : 名; };
+// Subscription region order: HK SG JP KR TW US first, the rest alphabetical by code
+const 地区优先级 = ['hk', 'sg', 'jp', 'kr', 'tw', 'us'];
+const 地区排序 = (a, b) => { const la = String(a).toLowerCase(), lb = String(b).toLowerCase(), pa = 地区优先级.indexOf(la), pb = 地区优先级.indexOf(lb); return (pa < 0 ? 99 : pa) - (pb < 0 ? 99 : pb) || (la < lb ? -1 : la > lb ? 1 : 0); };
 ///////////////////////////////////////////////////////全局常量和工具函数///////////////////////////////////////////////
 const WS早期数据最大字节 = 8 * 1024, WS早期数据最大头长度 = Math.ceil(WS早期数据最大字节 * 4 / 3) + 4;
 const 上行合包目标字节 = 20 * 1024, 上行队列最大字节 = 16 * 1024 * 1024, 上行队列最大条目 = 4096;
@@ -413,7 +416,7 @@ const 主程序 = {
 							const isLoonOrSurge = ua.includes('loon') || ua.includes('surge');
 							const { type: 传输协议, 路径字段名, 域名字段名 } = 获取传输协议配置(config_JSON);
 							const 订阅地区参数 = url.searchParams.get('region');
-							const 订阅地区 = 作为优选订阅生成器 ? [] : [...出口地区表.keys()].filter(k => !订阅地区参数 || 订阅地区参数.toLowerCase().split(',').includes(k));
+							const 订阅地区 = 作为优选订阅生成器 ? [] : [...出口地区表.keys()].filter(k => !订阅地区参数 || 订阅地区参数.toLowerCase().split(',').includes(k)).sort(地区排序);
 							// per_exit: one node per exit with a fixed name, so a client that pins by name keeps its exit across refreshes
 							const 按出口订阅 = ['1', 'true'].includes(url.searchParams.get('per_exit'));
 							// sticky=1: pin each node to one specific exit (proxyip= path), count nodes per region
@@ -444,11 +447,21 @@ const 主程序 = {
 							}
 							const 订阅节点列表 = 订阅国家.length ? 国家节点 : (按出口订阅 && 粘性订阅)
 								? 订阅地区.flatMap(地区 => {
-									const 出口列表 = [...new Set(出口地区表.get(地区).反代IP)].sort((a, b) => a.localeCompare(b));
+									const 出口列表 = [...new Set(出口地区表.get(地区).反代IP)].sort((a, b) => a < b ? -1 : a > b ? 1 : 0);
 									if (!出口列表.length) return [[下个入口(), 地区, 地区节点名(地区)]];
 									const 数量 = Math.min(粘性数量, 出口列表.length);
+									// Rendezvous-style hashing: each slot takes its highest-scored remaining exit,
+									// so most slots stay pinned when the pool changes (some may cascade)
+									const 哈希分 = (键) => { let h = 0x811c9dc5; for (let i = 0; i < 键.length; i++) { h ^= 键.charCodeAt(i); h = Math.imul(h, 0x01000193); } return h >>> 0; };
+									const 已选出口 = new Set();
 									return Array.from({ length: 数量 }, (_, i) => {
-										const 出口 = 出口列表[Math.floor(i * 出口列表.length / 数量)];
+										let 出口 = null, 最高分 = -1;
+										for (const 候选 of 出口列表) {
+											if (已选出口.has(候选)) continue;
+											const 分 = 哈希分(`${地区}-${i + 1}|${候选}`);
+											if (分 > 最高分) { 最高分 = 分; 出口 = 候选; }
+										}
+										已选出口.add(出口);
 										return [下个入口(), null, `${地区节点名(地区)}-${i + 1}`, `proxyip=${出口}`];
 									});
 								})
@@ -523,13 +536,13 @@ const 主程序 = {
 								}
 							}).filter(item => item !== null).join('\n');
 						} else { // 订阅转换
-							const 订阅转换URL = `${config_JSON.订阅转换配置.SUBAPI}/sub?target=${订阅类型}&url=${encodeURIComponent(url.protocol + '//' + url.host + '/sub?target=mixed&token=' + 今日订阅转换后端专属TOKEN + '&cnIspCode=' + 识别运营商(request) + (url.searchParams.get('region') ? `&region=${encodeURIComponent(url.searchParams.get('region'))}` : '') + (url.searchParams.has('sub') && url.searchParams.get('sub') != '' ? `&sub=${url.searchParams.get('sub')}` : '') + ['per_exit','country','count','ips','unique','sticky'].map(k => url.searchParams.has(k) ? `&${k}=${encodeURIComponent(url.searchParams.get(k))}` : '').join(''))}&config=${encodeURIComponent(config_JSON.订阅转换配置.SUBCONFIG)}&emoji=${config_JSON.订阅转换配置.SUBEMOJI}&list=${config_JSON.订阅转换配置.SUBLIST}&scv=${config_JSON.跳过证书验证}&xudp=${config_JSON.订阅转换配置.XUDP}&udp=${config_JSON.订阅转换配置.UDP}&tls13=${config_JSON.订阅转换配置.TLS13}&append_type=${config_JSON.订阅转换配置.APPEND_TYPE}&sort=${config_JSON.订阅转换配置.SORT}&expand=${config_JSON.订阅转换配置.EXPAND}`;
+							const 订阅转换URL = `${config_JSON.订阅转换配置.SUBAPI}/sub?target=${订阅类型}&url=${encodeURIComponent(url.protocol + '//' + url.host + '/sub?target=mixed&token=' + 今日订阅转换后端专属TOKEN + '&cnIspCode=' + 识别运营商(request) + (url.searchParams.get('region') ? `&region=${encodeURIComponent(url.searchParams.get('region'))}` : '') + (url.searchParams.has('sub') && url.searchParams.get('sub') != '' ? `&sub=${encodeURIComponent(url.searchParams.get('sub'))}` : '') + ['per_exit','country','count','ips','unique','sticky'].map(k => url.searchParams.has(k) ? `&${k}=${encodeURIComponent(url.searchParams.get(k))}` : '').join(''))}&config=${encodeURIComponent(config_JSON.订阅转换配置.SUBCONFIG)}&emoji=${config_JSON.订阅转换配置.SUBEMOJI}&list=${config_JSON.订阅转换配置.SUBLIST}&scv=${config_JSON.跳过证书验证}&xudp=${config_JSON.订阅转换配置.XUDP}&udp=${config_JSON.订阅转换配置.UDP}&tls13=${config_JSON.订阅转换配置.TLS13}&append_type=${config_JSON.订阅转换配置.APPEND_TYPE}&sort=${config_JSON.订阅转换配置.SORT}&expand=${config_JSON.订阅转换配置.EXPAND}`;
 							try {
 								const response = await fetch(订阅转换URL, { headers: { 'User-Agent': 'Subconverter for ' + 订阅类型 + ' edge' + 'tunnel (https://github.com/' + 特征码字典[1] + '/edge' + 'tunnel) Uid/0x' + 本机标识头 + ' Version/' + EDT_版本号 } });
 								if (response.ok) {
 									订阅内容 = await response.text();
 									// 转换后补国旗: subconverter strips flag emoji from clash/sing-box names; restore flag + space + country, including group references
-									if (['1', 'true'].includes(url.searchParams.get('per_exit'))) { const 国家参数 = (url.searchParams.get('country') || '').toLowerCase().split(',').map(x => x.trim()).filter(x => /^[a-z]{2}$/.test(x)); const 地区参数 = url.searchParams.get('region'); const 代码表 = (国家参数.length ? 国家参数 : [...出口地区表.keys()].filter(k => !地区参数 || 地区参数.toLowerCase().split(',').includes(k))).map(c => { const 全名 = 地区节点名(c); return [全名, 全名.split(' ')[1]]; }).sort((a, b) => b[1].length - a[1].length); for (const [全名, 国家名] of 代码表) 订阅内容 = 订阅内容.replace(new RegExp(`(?<!${全名.split(' ')[0]} )${国家名}`, 'g'), 全名); }
+									if (['1', 'true'].includes(url.searchParams.get('per_exit'))) { const 国家参数 = (url.searchParams.get('country') || '').toLowerCase().split(',').map(x => x.trim()).filter(x => /^[a-z]{2}$/.test(x)); const 地区参数 = url.searchParams.get('region'); const 补旗表 = new Map(); for (const c of (国家参数.length ? 国家参数 : [...出口地区表.keys()].filter(k => !地区参数 || 地区参数.toLowerCase().split(',').includes(k)))) { const 全名 = 地区节点名(c), 国家名 = 全名.split(' ')[1]; if (国家名 && /[^\x00-\x7F]/.test(国家名)) 补旗表.set(国家名, 全名); } if (补旗表.size) { const 模式 = [...补旗表.keys()].sort((a, b) => b.length - a.length).map(n => n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|'); 订阅内容 = 订阅内容.replace(new RegExp(模式, 'g'), (匹配, 偏移, 全文) => { const 旗 = 补旗表.get(匹配).split(' ')[0]; return 全文.slice(偏移 - 旗.length - 1, 偏移) === 旗 + ' ' ? 匹配 : 全文.slice(偏移 - 旗.length, 偏移) === 旗 ? ' ' + 匹配 : 补旗表.get(匹配); }); } } // flag = 2 regional indicators (4 code units), optional space
 									if (url.searchParams.has('surge') || ua.includes('surge')) 订阅内容 = Surge订阅配置文件热补丁(订阅内容, url.protocol + '//' + url.host + '/sub?token=' + 订阅TOKEN + '&surge', config_JSON);
 								} else return new Response('订阅转换后端异常：' + response.statusText, { status: response.status });
 							} catch (error) {
@@ -34366,61 +34379,123 @@ Chapter 36
 
 // ---- custom: ProxyIP / CF优选IP 池运行时拉取（公开 fork 版）----
 // 默认拉 EDT-ONE 公开池；可用 env 覆盖为自己的池子：
-//   PROXYIP_URL: ProxyIP 出口池，格式每行 地区代码|IP:端口
+//   PROXYIP_URL: ProxyIP 出口池，格式每行 地区代码|IP:端口（IPv6 需方括号）
 //   BESTIP_URL : CF 优选入口池，格式每行 IP:端口#备注（面板手动保存的 ADD.txt 优先）
 // 设为 "off" 可关闭对应池子的自动拉取。
+// 注意：默认池是第三方仓库内容，部署即信任该仓库维护者；不信任请设 off 或换自己的池。
 const __pool_defaults={
   PROXYIP_URL:'https://raw.githubusercontent.com/grass3389/EDT-ONE/main/proxyip/proxyip.txt',
   BESTIP_URL:'https://raw.githubusercontent.com/grass3389/EDT-ONE/main/Cloudflare/bestip.txt'
 };
-const __pool_cache={};
-async function __pool_fetch(url,validate){
-  const hit=__pool_cache[url];
-  if(hit&&Date.now()-hit.at<3600000)return hit.text;
+const __pool_cache={}; // url -> {text, at, failAt, promise}
+const __pool_ttl=3600000, __pool_neg_ttl=120000;
+const __pool_port=p=>{const n=Number(p);return n>=1&&n<=65535?n:null;};
+// Normalize one pool line, or return null to drop it. Remarks may contain spaces.
+function __pool_norm_proxyip(line){
+  const m=/^([A-Za-z]{2})\|(\[[0-9a-fA-F:.]+\]|[^|\s:]+):(\d{1,5})$/.exec(line);
+  if(m)return __pool_port(m[3])?`${m[1].toLowerCase()}|${m[2]}:${Number(m[3])}`:null;
+  // Proxy-scheme exits (socks5=, http://, ...) pass through unchanged
+  return /^[A-Za-z]{2}\|(g?s5|socks5?|g?https?|g?turn|g?sstp)(=|:\/\/)[^|\s]+$/i.test(line)?line.slice(0,2).toLowerCase()+line.slice(2):null;
+}
+function __pool_norm_bestip(line){
+  const m=/^(\[[0-9a-fA-F:.]+\]|[^#\s:]+):(\d{1,5})\s*(#.*)?$/.exec(line);
+  return m&&__pool_port(m[2])?`${m[1]}:${Number(m[2])}${(m[3]||'').slice(0,64)}`:null;
+}
+async function __pool_fetch(url,normalize){
+  const cacheKey=normalize.name+'\n'+url;
+  const hit=__pool_cache[cacheKey], now=Date.now();
+  if(hit&&hit.text&&now-hit.at<__pool_ttl)return hit.text;
   if(hit&&hit.promise)return hit.promise;
-  const promise=(async()=>{
+  if(hit&&hit.failAt&&now-hit.failAt<__pool_neg_ttl)return hit.text||null;
+  let promise; promise=(async()=>{
     try{
-      const r=await fetch(url,{cf:{cacheTtl:1800,cacheEverything:true}});
-      if(r.ok){
-        const t=await r.text();
-        const lines=t.split('\n').map(s=>s.trim()).filter(validate);
-        if(lines.length>=50)__pool_cache[url]={text:lines.join('\n'),at:Date.now()};
-      }
-    }catch(e){}
-    if(__pool_cache[url])delete __pool_cache[url].promise;
-    return __pool_cache[url]?.text||null;
+      const r=await fetch(url,{cf:{cacheTtl:1800,cacheEverything:true},signal:AbortSignal.timeout(3000)});
+      if(!r.ok)throw new Error('pool http '+r.status);
+      const lines=(await r.text()).split('\n').map(s=>normalize(s.trim())).filter(Boolean);
+      if(lines.length<50)throw new Error('pool too small');
+      const text=lines.join('\n'), cur=__pool_cache[cacheKey];
+      // Only the current in-flight fetch may write the cache (no stale overwrite)
+      if(cur&&cur.promise===promise)__pool_cache[cacheKey]={text,at:Date.now()};
+      return text;
+    }catch(e){
+      const cur=__pool_cache[cacheKey];
+      if(cur&&cur.promise===promise)__pool_cache[cacheKey]={text:cur.text||null,at:cur.at||0,failAt:Date.now()};
+      return __pool_cache[cacheKey]?.text||null;
+    }
   })();
-  __pool_cache[url]={...(hit||{}),promise};
+  __pool_cache[cacheKey]={text:hit?.text||null,at:hit?.at||0,failAt:hit?.failAt||0,promise};
   return promise;
 }
-async function __pool_get(env,key,validate,ctx){
+async function __pool_get(env,key,normalize,ctx){
   const url=String(env[key]||__pool_defaults[key]||'').trim();
   if(!url||url.toLowerCase()==='off')return null;
-  const hit=__pool_cache[url];
-  if(hit&&hit.text&&Date.now()-hit.at>3600000&&ctx&&ctx.waitUntil){
-    ctx.waitUntil(__pool_fetch(url,validate));
+  const hit=__pool_cache[normalize.name+'\n'+url];
+  if(hit&&hit.text&&Date.now()-hit.at>__pool_ttl){
+    if(ctx&&ctx.waitUntil&&!(hit.failAt&&Date.now()-hit.failAt<__pool_neg_ttl))ctx.waitUntil(__pool_fetch(url,normalize));
     return hit.text;
   }
-  return Promise.race([__pool_fetch(url,validate),new Promise(res=>setTimeout(()=>res(hit?.text||null),3000))]);
+  let timer;
+  try{
+    return await Promise.race([__pool_fetch(url,normalize),new Promise(res=>{timer=setTimeout(()=>res(hit?.text||null),3000);})]);
+  }finally{clearTimeout(timer);}
+}
+// Manual ADD.txt existence/value, cached 10s so /sub does not read KV per request.
+// Other isolates may lag up to 10s after a panel save; the saving isolate is instant.
+// Panel saves go through the wrapped KV below and refresh this cache immediately.
+let __add_cache={at:0,value:undefined};
+async function __add_manual(env){
+  if(!env.KV||typeof env.KV.get!=='function')return null;
+  if(__add_cache.value!==undefined&&Date.now()-__add_cache.at<10000)return __add_cache.value;
+  try{
+    const v=await env.KV.get('ADD.txt');
+    __add_cache={at:Date.now(),value:v||null};
+    return __add_cache.value;
+  }catch(e){return undefined;} // read error: unknown, do not override manual with pool
 }
 export default {
   async fetch(request,env,ctx){
+    let pathname='/';
+    try{pathname=new URL(request.url).pathname;}catch(e){}
+    const lower=pathname.toLowerCase();
+    const isSub=lower==='/sub';
+    // Pools are only needed to build subscriptions and to resolve /region= exits;
+    // proxy traffic (WS/gRPC/proxyip=) and panel pages pass through untouched.
+    const needRegions=isSub||/\/region=[a-z0-9_-]+/i.test(pathname);
+    const isAddSave=lower==='/admin/add.txt';
+    if(!needRegions&&!isAddSave)return __edt_main.fetch(request,env,ctx);
     const [regions,bestip]=await Promise.all([
-      __pool_get(env,'PROXYIP_URL',s=>/^[A-Za-z]{2}\|[^|\s]+:\d+$/.test(s),ctx),
-      __pool_get(env,'BESTIP_URL',s=>/^[^\s#]+:\d+(#.*)?$/.test(s),ctx)
+      needRegions?__pool_get(env,'PROXYIP_URL',__pool_norm_proxyip,ctx):null,
+      isSub?__pool_get(env,'BESTIP_URL',__pool_norm_bestip,ctx):null
     ]);
-    if(!regions&&!bestip)return __edt_main.fetch(request,env,ctx);
-    // 面板手动保存的优选（KV ADD.txt）优先：有则不注入 bestip
-    let injectBestip=!!bestip;
-    if(injectBestip&&env.KV&&typeof env.KV.get==='function'){
-      try{if(await env.KV.get('ADD.txt'))injectBestip=false;}catch(e){}
-    }
+    // 面板手动保存的优选（KV ADD.txt）优先：有则不注入 bestip。
+    // 注入只发生在 /sub 生成订阅时，面板读取 ADD.txt 永远是手动值，
+    // 不会把默认池误存成手动优选而冻结。
+    const manual=isSub?await __add_manual(env):null;
+    const injectBestip=!!bestip&&manual===null;
+    if(!regions&&!injectBestip&&!isAddSave&&!manual)return __edt_main.fetch(request,env,ctx);
     const wrapped=new Proxy(env,{get(t,p){
       if(p==='REGIONS'&&regions)return regions;
-      if(p==='KV'&&injectBestip){
+      if(p==='KV'){
         const kv=Reflect.get(t,p,t);
         if(kv&&typeof kv.get==='function')return new Proxy(kv,{get(kt,kp){
-          if(kp==='get')return async(k,...a)=>k==='ADD.txt'?bestip:kv.get(k,...a);
+          if(kp==='get')return async(k,...a)=>{
+            if(k==='ADD.txt'){
+              if(injectBestip)return bestip;
+              if(manual)return manual;
+              if(isSub&&manual===null)return null; // __add_manual already checked KV this request window
+            }
+            return kv.get(k,...a);
+          };
+          if(kp==='put')return async(k,v,...a)=>{
+            const r=await kv.put(k,v,...a);
+            if(k==='ADD.txt')__add_cache={at:Date.now(),value:v||null};
+            return r;
+          };
+          if(kp==='delete')return async(k,...a)=>{
+            const r=await kv.delete(k,...a);
+            if(k==='ADD.txt')__add_cache={at:Date.now(),value:null};
+            return r;
+          };
           const v=Reflect.get(kt,kp,kt);
           return typeof v==='function'?v.bind(kt):v;
         }});

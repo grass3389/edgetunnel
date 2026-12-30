@@ -63,6 +63,8 @@ Without `REGIONS` or the new subscription parameters, the worker behaves the sam
 
 ### 池子来源与自定义
 
+> ⚠️ **信任提示**：默认池子是第三方公开仓库（EDT-ONE）的内容，Worker 会定期拉取并用它决定出口（ProxyIP 池）和入口（优选IP 池）。部署即信任该仓库维护者及其账号安全；池内容被更改会直接影响你的节点。不信任或想完全自控时，把 `PROXYIP_URL` / `BESTIP_URL` 设为 `off`，或换成你自己维护的池子地址。
+
 默认池子来自 EDT-ONE 公开仓库，fork 部署后开箱即用，无需任何配置：
 
 - ProxyIP 出口池：`https://raw.githubusercontent.com/grass3389/EDT-ONE/main/proxyip/proxyip.txt`（格式每行 `地区代码|IP:端口`）
@@ -75,7 +77,7 @@ Without `REGIONS` or the new subscription parameters, the worker behaves the sam
 | `PROXYIP_URL` | 自定义 ProxyIP 池地址；设为 `off` 关闭自动拉取，改用 env `REGIONS` |
 | `BESTIP_URL` | 自定义 CF 优选IP 池地址，默认接入 EDT-ONE 公开池；设为 `off` 关闭自动拉取。不想用默认优选时，可自行在面板手动替换优选（ADD.txt），手动保存的优选优先于此池 |
 
-池子在内存缓存 1 小时、边缘缓存 30 分钟，池子仓库更新后最多 1 小时自动生效。
+池子在内存缓存 1 小时、边缘缓存 30 分钟，池子仓库更新后最多 1 小时自动生效。拉取失败退避 2 分钟再试，期间有旧池用旧池、无旧池回退 env 配置兜底，不影响代理流量。面板里看到的优选（ADD.txt）永远是你手动保存的值；没手动保存时订阅自动用默认优选池，在面板点保存不会把默认池冻结成手动值；手动优选存空即恢复使用默认池。面板保存后其他节点最多 10 秒内同步生效。
 
 ### 订阅参数（custom 新增/常用）
 
@@ -84,8 +86,8 @@ Without `REGIONS` or the new subscription parameters, the worker behaves the sam
 | 参数 | 说明 |
 | :--- | :--- |
 | `per_exit=1` | 每地区 1 个节点（出口轮换版），节点名固定，刷新不变 |
-| `per_exit=1&sticky=1&count=2` | 每地区 `count` 个固定出口节点（count 1-5，默认 2），出口写死在节点路径里，适合按名固定节点的客户端 |
-| `region=jp,sg` | 只输出指定地区 |
+| `per_exit=1&sticky=1&count=2` | 每地区 `count` 个固定出口节点（count 1-5，默认 2，超出自动截断到 5；`sticky` 必须和 `per_exit=1` 一起用，单独用无效），出口写死在节点路径里，适合按名固定节点的客户端。出口按哈希固定：池子增删 IP 时绝大多数节点出口不变，被删的出口必然换新，少数节点可能连带调整 |
+| `region=jp,sg` | 只输出指定地区。地区排序固定为香港、新加坡、日本、韩国、台湾、美国优先，其余按地区代码字母序 |
 | `per_exit=1&country=sg` | CF 国家出口（上游功能，需 EXIT 绑定） |
 
 示例：`https://你的域名/sub?token=<token>&per_exit=1&sticky=1&count=2`
