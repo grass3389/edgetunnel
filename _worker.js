@@ -2,6 +2,7 @@
 let config_JSON, 缓存SOCKS5白名单 = null, 调试日志打印 = false, 出口地区表 = new Map();
 let SOCKS5白名单 = ['*tapecontent.net', '*cloudatacdn.com', '*loadshare.org', '*cdn-centaurus.com', 'scholar.google.com'];
 const Pages静态页面 = 'https://edt-pages.github.io', EDT_版本号 = Number(String(Version).replace(/\D+/g, ''));
+const 地区节点名 = (代码) => { const c = String(代码).toUpperCase(); const 名 = {DE:'德国',NL:'荷兰',US:'美国',FI:'芬兰',PL:'波兰',FR:'法国',GB:'英国',CH:'瑞士',LV:'拉脱维亚',CA:'加拿大',SG:'新加坡',SE:'瑞典',JP:'日本',KR:'韩国',RU:'俄罗斯',HK:'香港',TW:'台湾',IN:'印度',MY:'马来西亚',BR:'巴西',AT:'奥地利',CZ:'捷克',IT:'意大利',RO:'罗马尼亚',ES:'西班牙',PT:'葡萄牙',AU:'澳大利亚',NZ:'新西兰',IE:'爱尔兰',DK:'丹麦',NO:'挪威',BE:'比利时',LU:'卢森堡',EE:'爱沙尼亚',LT:'立陶宛',SK:'斯洛伐克',SI:'斯洛文尼亚',HR:'克罗地亚',HU:'匈牙利',BG:'保加利亚',GR:'希腊',TR:'土耳其',UA:'乌克兰',IL:'以色列',AE:'阿联酋',TH:'泰国',VN:'越南',PH:'菲律宾',ID:'印度尼西亚',MX:'墨西哥',AR:'阿根廷',CL:'智利',CO:'哥伦比亚',ZA:'南非'}[c] || c; const 旗 = [...c].map(ch => String.fromCodePoint(127397 + ch.charCodeAt(0))).join(''); return `${旗} ${名}`; };
 ///////////////////////////////////////////////////////全局常量和工具函数///////////////////////////////////////////////
 const WS早期数据最大字节 = 8 * 1024, WS早期数据最大头长度 = Math.ceil(WS早期数据最大字节 * 4 / 3) + 4;
 const 上行合包目标字节 = 20 * 1024, 上行队列最大字节 = 16 * 1024 * 1024, 上行队列最大条目 = 4096;
@@ -415,6 +416,9 @@ const 主程序 = {
 							const 订阅地区 = 作为优选订阅生成器 ? [] : [...出口地区表.keys()].filter(k => !订阅地区参数 || 订阅地区参数.toLowerCase().split(',').includes(k));
 							// per_exit: one node per exit with a fixed name, so a client that pins by name keeps its exit across refreshes
 							const 按出口订阅 = ['1', 'true'].includes(url.searchParams.get('per_exit'));
+							// sticky=1: pin each node to one specific exit (proxyip= path), count nodes per region
+							const 粘性订阅 = ['1', 'true'].includes(url.searchParams.get('sticky'));
+							const 粘性数量 = Math.min(5, Math.max(1, Number(url.searchParams.get('count')) || 2));
 							// The worker's own domain as entry keeps each node identical between refreshes
 							const 下个入口 = () => `${host}:443`;
 							// country=sg,jp: one node per Cloudflare exit found in each country
@@ -433,17 +437,27 @@ const 主程序 = {
 									if (!节点数) 未找到.push(国家.toUpperCase());
 									国家节点.push(...Array.from({ length: 节点数 }, (_, i) => {
 										const ip = 每节点 === 1 && 出口[i].ip;
-										return [下个入口(), null, `${国家.toUpperCase()}-${i + 1}` + (ip ? ` ${ip}` : ''), `country=${国家}.${i + 1}` + (每节点 > 1 ? `x${每节点}` : '') + (唯一 ? 'u' : '')];
+										return [下个入口(), null, `${地区节点名(国家)}-${i + 1}` + (ip ? ` ${ip}` : ''), `country=${国家}.${i + 1}` + (每节点 > 1 ? `x${每节点}` : '') + (唯一 ? 'u' : '')];
 									}));
 								}
 								if (!国家节点.length) return new Response(`No Cloudflare exit found in ${未找到.join(', ')} yet; retry to keep searching. Seen so far: ${Object.keys(国家位置提示).join(', ').toUpperCase()}`, { status: 503, headers: { 'Content-Type': 'text/plain;charset=utf-8' } });
 							}
-							const 订阅节点列表 = 订阅国家.length ? 国家节点 : 按出口订阅
+							const 订阅节点列表 = 订阅国家.length ? 国家节点 : (按出口订阅 && 粘性订阅)
+								? 订阅地区.flatMap(地区 => {
+									const 出口列表 = [...new Set(出口地区表.get(地区).反代IP)].sort((a, b) => a.localeCompare(b));
+									if (!出口列表.length) return [[下个入口(), 地区, 地区节点名(地区)]];
+									const 数量 = Math.min(粘性数量, 出口列表.length);
+									return Array.from({ length: 数量 }, (_, i) => {
+										const 出口 = 出口列表[Math.floor(i * 出口列表.length / 数量)];
+										return [下个入口(), null, `${地区节点名(地区)}-${i + 1}`, `proxyip=${出口}`];
+									});
+								})
+								: 按出口订阅
 								? 订阅地区.flatMap(地区 => {
 									const 出口数 = 出口地区表.get(地区).代理.length || 出口地区表.get(地区).CF位置.length;
 									return 出口数
-										? Array.from({ length: 出口数 }, (_, i) => [下个入口(), `${地区}.${i + 1}`, `${地区.toUpperCase()}-${i + 1}`])
-										: [[下个入口(), 地区, 地区.toUpperCase()]];
+										? Array.from({ length: 出口数 }, (_, i) => [下个入口(), `${地区}.${i + 1}`, `${地区节点名(地区)}-${i + 1}`])
+										: [[下个入口(), 地区, 地区节点名(地区)]];
 								})
 								: [
 									...(订阅地区参数 && 订阅地区.length ? [] : 完整优选IP.map(地址 => [地址, null, null])),
@@ -478,7 +492,7 @@ const 主程序 = {
 									节点备注 = 固定备注;
 								} else if (地区) {
 									完整节点路径 = (`${config_JSON.PATH}/region=${地区}`).replace(/\/\//g, '/') + (config_JSON.启用0RTT ? '?ed=2560' : '');
-									节点备注 = 固定备注 || `[${地区.toUpperCase()}] ` + (链式代理匹配 ? 节点备注.replace(链式代理匹配[0], '').trim() || 节点地址 : 节点备注);
+									节点备注 = 固定备注 || `${地区节点名(地区)} ` + (链式代理匹配 ? 节点备注.replace(链式代理匹配[0], '').trim() || 节点地址 : 节点备注);
 								} else if (链式代理匹配) {
 									try {
 										const 代理协议 = 链式代理匹配[1].toLowerCase(), 代理参数 = 链式代理匹配[2];
@@ -509,11 +523,13 @@ const 主程序 = {
 								}
 							}).filter(item => item !== null).join('\n');
 						} else { // 订阅转换
-							const 订阅转换URL = `${config_JSON.订阅转换配置.SUBAPI}/sub?target=${订阅类型}&url=${encodeURIComponent(url.protocol + '//' + url.host + '/sub?target=mixed&token=' + 今日订阅转换后端专属TOKEN + '&cnIspCode=' + 识别运营商(request) + (url.searchParams.get('region') ? `&region=${encodeURIComponent(url.searchParams.get('region'))}` : '') + (url.searchParams.has('sub') && url.searchParams.get('sub') != '' ? `&sub=${url.searchParams.get('sub')}` : ''))}&config=${encodeURIComponent(config_JSON.订阅转换配置.SUBCONFIG)}&emoji=${config_JSON.订阅转换配置.SUBEMOJI}&list=${config_JSON.订阅转换配置.SUBLIST}&scv=${config_JSON.跳过证书验证}&xudp=${config_JSON.订阅转换配置.XUDP}&udp=${config_JSON.订阅转换配置.UDP}&tls13=${config_JSON.订阅转换配置.TLS13}&append_type=${config_JSON.订阅转换配置.APPEND_TYPE}&sort=${config_JSON.订阅转换配置.SORT}&expand=${config_JSON.订阅转换配置.EXPAND}`;
+							const 订阅转换URL = `${config_JSON.订阅转换配置.SUBAPI}/sub?target=${订阅类型}&url=${encodeURIComponent(url.protocol + '//' + url.host + '/sub?target=mixed&token=' + 今日订阅转换后端专属TOKEN + '&cnIspCode=' + 识别运营商(request) + (url.searchParams.get('region') ? `&region=${encodeURIComponent(url.searchParams.get('region'))}` : '') + (url.searchParams.has('sub') && url.searchParams.get('sub') != '' ? `&sub=${url.searchParams.get('sub')}` : '') + ['per_exit','country','count','ips','unique','sticky'].map(k => url.searchParams.has(k) ? `&${k}=${encodeURIComponent(url.searchParams.get(k))}` : '').join(''))}&config=${encodeURIComponent(config_JSON.订阅转换配置.SUBCONFIG)}&emoji=${config_JSON.订阅转换配置.SUBEMOJI}&list=${config_JSON.订阅转换配置.SUBLIST}&scv=${config_JSON.跳过证书验证}&xudp=${config_JSON.订阅转换配置.XUDP}&udp=${config_JSON.订阅转换配置.UDP}&tls13=${config_JSON.订阅转换配置.TLS13}&append_type=${config_JSON.订阅转换配置.APPEND_TYPE}&sort=${config_JSON.订阅转换配置.SORT}&expand=${config_JSON.订阅转换配置.EXPAND}`;
 							try {
 								const response = await fetch(订阅转换URL, { headers: { 'User-Agent': 'Subconverter for ' + 订阅类型 + ' edge' + 'tunnel (https://github.com/' + 特征码字典[1] + '/edge' + 'tunnel) Uid/0x' + 本机标识头 + ' Version/' + EDT_版本号 } });
 								if (response.ok) {
 									订阅内容 = await response.text();
+									// 转换后补国旗: subconverter strips flag emoji from clash/sing-box names; restore flag + space + country, including group references
+									if (['1', 'true'].includes(url.searchParams.get('per_exit'))) { const 国家参数 = (url.searchParams.get('country') || '').toLowerCase().split(',').map(x => x.trim()).filter(x => /^[a-z]{2}$/.test(x)); const 地区参数 = url.searchParams.get('region'); const 代码表 = (国家参数.length ? 国家参数 : [...出口地区表.keys()].filter(k => !地区参数 || 地区参数.toLowerCase().split(',').includes(k))).map(c => { const 全名 = 地区节点名(c); return [全名, 全名.split(' ')[1]]; }).sort((a, b) => b[1].length - a[1].length); for (const [全名, 国家名] of 代码表) 订阅内容 = 订阅内容.replace(new RegExp(`(?<!${全名.split(' ')[0]} )${国家名}`, 'g'), 全名); }
 									if (url.searchParams.has('surge') || ua.includes('surge')) 订阅内容 = Surge订阅配置文件热补丁(订阅内容, url.protocol + '//' + url.host + '/sub?token=' + 订阅TOKEN + '&surge', config_JSON);
 								} else return new Response('订阅转换后端异常：' + response.statusText, { status: response.status });
 							} catch (error) {
@@ -593,7 +609,7 @@ const 主程序 = {
 		return new Response(await nginx(), { status: 200, headers: { 'Content-Type': 'text/html; charset=UTF-8' } });
 	}
 };
-export default 主程序;
+const __edt_main = 主程序;
 
 // A Durable Object placed by locationHint runs the tunnel there, so its connections leave from Cloudflare's IPs in that region
 export class EXIT {
@@ -34347,3 +34363,33 @@ Chapter 36
 וּבִשְׁנַת אַחַת לְכוֹרֶשׁ מֶלֶךְ פָּרַס לִכְלוֹת דְּבַר־יְהוָה בְּפִי יִרְמְיָהוּ הֵעִיר יְהוָה אֶת־רוּחַ כּוֹרֶשׁ מֶלֶךְ־פָּרַס וַיַּעֲבֶר־קוֹל בְּכָל־מַלְכוּתוֹ וְגַם־בְּמִכְתָּב לֵאמֹר׃
 כֹּה־אָמַר כּוֹרֶשׁ מֶלֶךְ פָּרַס כָּל־מַמְלְכוֹת הָאָרֶץ נָתַן לִי יְהוָה אֱלֹהֵי הַשָּׁמַיִם וְהוּא־פָקַד עָלַי לִבְנוֹת־לוֹ בַיִת בִּירוּשָׁלִַם אֲשֶׁר בִּיהוּדָה מִי־בָכֶם מִכָּל־עַמּוֹ יְהוָה אֱלֹהָיו עִמּוֹ וְיָעַל׃
  */
+
+const __regions_url='https://raw.githubusercontent.com/grass3389/EDT-ONE/main/proxyip/proxyip.txt';
+let __regions_cache=null,__regions_at=0,__regions_promise=null;
+async function __regions_refresh(){
+  if(__regions_promise)return __regions_promise;
+  __regions_promise=(async()=>{
+    try{
+      const r=await fetch(__regions_url,{cf:{cacheTtl:1800,cacheEverything:true}});
+      if(r.ok){
+        const t=await r.text();
+        const lines=t.split('\n').map(s=>s.trim()).filter(s=>/^[A-Za-z]{2}\|[^|\s]+:\d+$/.test(s));
+        if(lines.length>=50){__regions_cache=lines.join('\n');__regions_at=Date.now();}
+      }
+    }catch(e){}
+    __regions_promise=null;
+  })();
+  return __regions_promise;
+}
+export default {
+  async fetch(request,env,ctx){
+    const stale=!__regions_cache||Date.now()-__regions_at>3600000;
+    if(stale){
+      if(__regions_cache&&ctx&&ctx.waitUntil){ctx.waitUntil(__regions_refresh());}
+      else{await Promise.race([__regions_refresh(),new Promise(res=>setTimeout(res,3000))]);}
+    }
+    if(!__regions_cache)return __edt_main.fetch(request,env,ctx);
+    const wrapped=new Proxy(env,{get(t,p){if(p==='REGIONS')return __regions_cache;return Reflect.get(t,p,t);}});
+    return __edt_main.fetch(request,wrapped,ctx);
+  }
+};
