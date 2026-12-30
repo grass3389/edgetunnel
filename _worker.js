@@ -34364,13 +34364,14 @@ Chapter 36
 כֹּה־אָמַר כּוֹרֶשׁ מֶלֶךְ פָּרַס כָּל־מַמְלְכוֹת הָאָרֶץ נָתַן לִי יְהוָה אֱלֹהֵי הַשָּׁמַיִם וְהוּא־פָקַד עָלַי לִבְנוֹת־לוֹ בַיִת בִּירוּשָׁלִַם אֲשֶׁר בִּיהוּדָה מִי־בָכֶם מִכָּל־עַמּוֹ יְהוָה אֱלֹהָיו עִמּוֹ וְיָעַל׃
  */
 
-// ---- custom: ProxyIP 池运行时拉取（公开 fork 版）----
+// ---- custom: ProxyIP / CF优选IP 池运行时拉取（公开 fork 版）----
 // 默认拉 EDT-ONE 公开池；可用 env 覆盖为自己的池子：
 //   PROXYIP_URL: ProxyIP 出口池，格式每行 地区代码|IP:端口
-// 设为 "off" 可关闭自动拉取，改用 env REGIONS。
-// CF 优选IP 不接入 Worker：请在面板手动保存优选（ADD.txt），或自行拉取 EDT-ONE bestip 池填入。
+//   BESTIP_URL : CF 优选入口池，格式每行 IP:端口#备注（面板手动保存的 ADD.txt 优先）
+// 设为 "off" 可关闭对应池子的自动拉取。
 const __pool_defaults={
-  PROXYIP_URL:'https://raw.githubusercontent.com/grass3389/EDT-ONE/main/proxyip/proxyip.txt'
+  PROXYIP_URL:'https://raw.githubusercontent.com/grass3389/EDT-ONE/main/proxyip/proxyip.txt',
+  BESTIP_URL:'https://raw.githubusercontent.com/grass3389/EDT-ONE/main/Cloudflare/bestip.txt'
 };
 const __pool_cache={};
 async function __pool_fetch(url,validate){
@@ -34404,10 +34405,27 @@ async function __pool_get(env,key,validate,ctx){
 }
 export default {
   async fetch(request,env,ctx){
-    const regions=await __pool_get(env,'PROXYIP_URL',s=>/^[A-Za-z]{2}\|[^|\s]+:\d+$/.test(s),ctx);
-    if(!regions)return __edt_main.fetch(request,env,ctx);
+    const [regions,bestip]=await Promise.all([
+      __pool_get(env,'PROXYIP_URL',s=>/^[A-Za-z]{2}\|[^|\s]+:\d+$/.test(s),ctx),
+      __pool_get(env,'BESTIP_URL',s=>/^[^\s#]+:\d+(#.*)?$/.test(s),ctx)
+    ]);
+    if(!regions&&!bestip)return __edt_main.fetch(request,env,ctx);
+    // 面板手动保存的优选（KV ADD.txt）优先：有则不注入 bestip
+    let injectBestip=!!bestip;
+    if(injectBestip&&env.KV&&typeof env.KV.get==='function'){
+      try{if(await env.KV.get('ADD.txt'))injectBestip=false;}catch(e){}
+    }
     const wrapped=new Proxy(env,{get(t,p){
-      if(p==='REGIONS')return regions;
+      if(p==='REGIONS'&&regions)return regions;
+      if(p==='KV'&&injectBestip){
+        const kv=Reflect.get(t,p,t);
+        if(kv&&typeof kv.get==='function')return new Proxy(kv,{get(kt,kp){
+          if(kp==='get')return async(k,...a)=>k==='ADD.txt'?bestip:kv.get(k,...a);
+          const v=Reflect.get(kt,kp,kt);
+          return typeof v==='function'?v.bind(kt):v;
+        }});
+        return kv;
+      }
       return Reflect.get(t,p,t);
     }});
     return __edt_main.fetch(request,wrapped,ctx);

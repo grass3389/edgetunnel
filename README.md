@@ -31,13 +31,14 @@ Without `REGIONS` or the new subscription parameters, the worker behaves the sam
 
 ---
 
-## 🍴 custom 分支：公开可 fork 版（ProxyIP 池开箱即用）
+## 🍴 custom 分支：公开可 fork 版（ProxyIP 池 + CF 优选IP 开箱即用）
 
 本分支在 liveinaus/edgetunnel 基础上加了三件事，面板原有功能（登录、ADMIN、订阅生成、配置管理）未改动：
 
 | 改动 | 说明 |
 | :--- | :--- |
 | ProxyIP 池运行时拉取 | Worker 启动时自动拉取 ProxyIP 出口池注入 `REGIONS`，不用手动填；默认拉 [EDT-ONE](https://github.com/grass3389/EDT-ONE) 公开池（每 8 小时验证更新，20 个地区） |
+| CF 优选IP 运行时拉取 | 自动拉取 CF 优选入口池作为优选IP（等同面板里手动保存的 ADD.txt）；面板手动保存过优选时以手动为准 |
 | sticky 固定出口 + 中文名 | `sticky=1&count=2` 每地区生成固定出口节点；节点名为「国旗 + 中文名-序号」，订阅转换后自动补回国旗 |
 
 ### 部署步骤（fork 后）
@@ -57,7 +58,7 @@ Without `REGIONS` or the new subscription parameters, the worker behaves the sam
    - `ADMIN` 必填，面板登录密码。
    - `UUID` 可选，固定节点 UUID（UUIDv4）；不设则由 ADMIN 派生，改 ADMIN 会连带改 UUID 和订阅 token。
    - `EXIT_ROTATE=1` 可选，出口每连接随机轮换（默认关，同一站点固定出口）。
-   - `PROXYIP_URL` 可选，见下。
+   - `PROXYIP_URL` / `BESTIP_URL` 可选，见下。
 5. 绑自定义域名（Settings → Domains & Routes），打开 `https://你的域名/admin` 登录面板，在订阅页复制订阅链接。
 
 > ⚠️ 部署报 Error 1101 时：换一个 Worker 名重新部署，并确认用了 `--no-bundle`；域名里避免 edt/proxy 字样。
@@ -67,14 +68,14 @@ Without `REGIONS` or the new subscription parameters, the worker behaves the sam
 默认池子来自 EDT-ONE 公开仓库，fork 部署后开箱即用，无需任何配置：
 
 - ProxyIP 出口池：`https://raw.githubusercontent.com/grass3389/EDT-ONE/main/proxyip/proxyip.txt`（格式每行 `地区代码|IP:端口`）
+- CF 优选入口池：`https://raw.githubusercontent.com/grass3389/EDT-ONE/main/Cloudflare/bestip.txt`（格式每行 `IP:端口#备注`）
 
-CF 优选IP 不接入 Worker：请在面板里手动保存优选（ADD.txt），或自行拉取 EDT-ONE 的 bestip 池（`https://raw.githubusercontent.com/grass3389/EDT-ONE/main/Cloudflare/bestip.txt`，格式每行 `IP:端口#备注`）后填入面板。
-
-想用自己的 ProxyIP 池子，设置环境变量覆盖（格式同上，至少 50 行才生效，拉取失败自动回退到 env `REGIONS`）：
+想用自己的池子，设置环境变量覆盖（格式同上，至少 50 行才生效，拉取失败自动回退到 env `REGIONS`/面板优选）：
 
 | 变量 | 说明 |
 | :--- | :--- |
 | `PROXYIP_URL` | 自定义 ProxyIP 池地址；设为 `off` 关闭自动拉取，改用 env `REGIONS` |
+| `BESTIP_URL` | 自定义 CF 优选IP 池地址，默认接入 EDT-ONE 公开池；设为 `off` 关闭自动拉取。不想用默认优选时，可自行在面板手动替换优选（ADD.txt），手动保存的优选优先于此池 |
 
 池子在内存缓存 1 小时、边缘缓存 30 分钟，池子仓库更新后最多 1 小时自动生效。
 
@@ -95,7 +96,7 @@ CF 优选IP 不接入 Worker：请在面板里手动保存优选（ADD.txt），
 
 - 上游 [cmliu/edgetunnel](https://github.com/cmliu/edgetunnel)：原版，无地区出口池。
 - [liveinaus/edgetunnel](https://github.com/liveinaus/edgetunnel)：加了 `REGIONS` 地区出口、`do=`/`country=` CF 出口、`per_exit` 固定节点名、`EXIT_ROTATE` 轮换。本分支的 main 与之同步。
-- 本分支 `custom`：在 liveinaus 基础上加 ProxyIP 池运行时拉取（默认 EDT-ONE 公开池，env 可换；CF 优选IP 不接入，面板手动填）、`sticky` 固定出口、节点中文名+国旗、订阅转换参数透传与补旗。面板代码未改动。
+- 本分支 `custom`：在 liveinaus 基础上加 ProxyIP/CF优选IP 双池运行时拉取（默认 EDT-ONE 公开池，env 可换）、`sticky` 固定出口、节点中文名+国旗、订阅转换参数透传与补旗。面板代码未改动。
 
 ---
 
@@ -231,6 +232,7 @@ Pages cannot define Durable Objects, so `do=` regions and `country=` exits are u
 | **EXIT_SHARDS** | ❌ | `4` | EXIT objects per location hint for `do=` regions, default `4` |
 | **EXIT_ROTATE** | ❌ | `1` or `true` | Pick a random exit for every new connection instead of one per site, default off. See [Exit rotation](#exit-rotation) |
 | **PROXYIP_URL** | ❌ | `https://example.com/proxyip.txt` | custom 分支：ProxyIP 出口池地址，默认 EDT-ONE 公开池；`off` 关闭自动拉取 |
+| **BESTIP_URL** | ❌ | `https://example.com/bestip.txt` | custom 分支：CF 优选入口池地址，默认 EDT-ONE 公开池；`off` 关闭自动拉取，面板手动优选优先 |
 
 ### 🌏 Exit regions
 
