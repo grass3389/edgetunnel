@@ -31,17 +31,15 @@ Without `REGIONS` or the new subscription parameters, the worker behaves the sam
 
 ---
 
-## 🍴 custom 分支：公开可 fork 版（ProxyIP 池 + CF 优选IP 开箱即用）
-
-本分支在 liveinaus/edgetunnel 基础上加了三件事，面板原有功能（登录、ADMIN、订阅生成、配置管理）未改动：
+本分支在 liveinaus/edgetunnel 基础上加了三件事：
 
 | 改动 | 说明 |
 | :--- | :--- |
-| ProxyIP 池运行时拉取 | Worker 启动时自动拉取 ProxyIP 出口池注入 `REGIONS`，不用手动填；默认拉 [EDT-ONE](https://github.com/grass3389/EDT-ONE) 公开池（每 8 小时验证更新，20 个地区） |
-| CF 优选IP 运行时拉取 | 自动拉取 CF 优选入口池作为优选IP（等同面板里手动保存的 ADD.txt）；面板手动保存过优选时以手动为准 |
+| ProxyIP 池运行时拉取 | Worker 启动时自动拉取 ProxyIP 出口池注入 `REGIONS` |
+| CF 优选IP 运行时拉取 | 自动拉取 CF 优选入口池作为优选IP |
 | sticky 固定出口 + 中文名 | `sticky=1&count=2` 每地区生成固定出口节点；节点名为「国旗 + 中文名-序号」，订阅转换后自动补回国旗 |
 
-### 部署步骤（fork 后）
+部署步骤
 
 1. Fork 本仓库，切换到 `custom` 分支（或直接下载该分支的 `_worker.js` 与 `wrangler.toml`）。
 2. Cloudflare 建 Worker：推荐 Wrangler 部署（带 `EXIT` Durable Object，`do=`/`country=` 功能完整）；也可以在 Workers 后台粘贴 `_worker.js` 部署（无 DO 时地区池/sticky 照常可用）。
