@@ -31,6 +31,75 @@ Without `REGIONS` or the new subscription parameters, the worker behaves the sam
 
 ---
 
+## 🍴 custom 分支：公开可 fork 版（ProxyIP 池 + CF 优选IP 开箱即用）
+
+本分支在 liveinaus/edgetunnel 基础上加了三件事，面板原有功能（登录、ADMIN、订阅生成、配置管理）未改动：
+
+| 改动 | 说明 |
+| :--- | :--- |
+| ProxyIP 池运行时拉取 | Worker 启动时自动拉取 ProxyIP 出口池注入 `REGIONS`，不用手动填；默认拉 [EDT-ONE](https://github.com/grass3389/EDT-ONE) 公开池（每 8 小时验证更新，20 个地区） |
+| CF 优选IP 运行时拉取 | 自动拉取 CF 优选入口池作为优选IP（等同面板里手动保存的 ADD.txt）；面板手动保存过优选时以手动为准 |
+| sticky 固定出口 + 中文名 | `sticky=1&count=2` 每地区生成固定出口节点；节点名为「国旗 + 中文名-序号」，订阅转换后自动补回国旗 |
+
+### 部署步骤（fork 后）
+
+1. Fork 本仓库，切换到 `custom` 分支（或直接下载该分支的 `_worker.js` 与 `wrangler.toml`）。
+2. Cloudflare 建 Worker：推荐 Wrangler 部署（带 `EXIT` Durable Object，`do=`/`country=` 功能完整）；也可以在 Workers 后台粘贴 `_worker.js` 部署（无 DO 时地区池/sticky 照常可用）。
+   ```sh
+   git clone -b custom https://github.com/<你的账号>/edgetunnel.git
+   cd edgetunnel
+   # 编辑 wrangler.toml：name 改成你的 Worker 名；创建 KV 并取消注释 KV 绑定填入 id
+   npx wrangler kv namespace create KV
+   npx wrangler secret put ADMIN   # 面板登录密码，必填
+   npx wrangler deploy --no-bundle # 必须 --no-bundle，否则 1101
+   ```
+3. 绑定：KV 绑定名必须是 `KV`（存配置/日志/优选）；`EXIT` Durable Object 绑定与 migration 已在 `wrangler.toml` 写好，不要删。
+4. 变量（Settings → Variables，或 `wrangler secret put`）：
+   - `ADMIN` 必填，面板登录密码。
+   - `UUID` 可选，固定节点 UUID（UUIDv4）；不设则由 ADMIN 派生，改 ADMIN 会连带改 UUID 和订阅 token。
+   - `EXIT_ROTATE=1` 可选，出口每连接随机轮换（默认关，同一站点固定出口）。
+   - `PROXYIP_URL` / `BESTIP_URL` 可选，见下。
+5. 绑自定义域名（Settings → Domains & Routes），打开 `https://你的域名/admin` 登录面板，在订阅页复制订阅链接。
+
+> ⚠️ 部署报 Error 1101 时：换一个 Worker 名重新部署，并确认用了 `--no-bundle`；域名里避免 edt/proxy 字样。
+
+### 池子来源与自定义
+
+默认池子来自 EDT-ONE 公开仓库，fork 部署后开箱即用，无需任何配置：
+
+- ProxyIP 出口池：`https://raw.githubusercontent.com/grass3389/EDT-ONE/main/proxyip/proxyip.txt`（格式每行 `地区代码|IP:端口`）
+- CF 优选入口池：`https://raw.githubusercontent.com/grass3389/EDT-ONE/main/Cloudflare/bestip.txt`（格式每行 `IP:端口#备注`）
+
+想用自己的池子，设置环境变量覆盖（格式同上，至少 50 行才生效，拉取失败自动回退到 env `REGIONS`/面板优选）：
+
+| 变量 | 说明 |
+| :--- | :--- |
+| `PROXYIP_URL` | 自定义 ProxyIP 池地址；设为 `off` 关闭自动拉取，改用 env `REGIONS` |
+| `BESTIP_URL` | 自定义 CF 优选IP 池地址；设为 `off` 关闭自动拉取。面板手动保存的优选（ADD.txt）优先于此池 |
+
+池子在内存缓存 1 小时、边缘缓存 30 分钟，池子仓库更新后最多 1 小时自动生效。
+
+### 订阅参数（custom 新增/常用）
+
+在面板复制的订阅链接后追加参数：
+
+| 参数 | 说明 |
+| :--- | :--- |
+| `per_exit=1` | 每地区 1 个节点（出口轮换版），节点名固定，刷新不变 |
+| `per_exit=1&sticky=1&count=2` | 每地区 `count` 个固定出口节点（count 1-5，默认 2），出口写死在节点路径里，适合按名固定节点的客户端 |
+| `region=jp,sg` | 只输出指定地区 |
+| `per_exit=1&country=sg` | CF 国家出口（上游功能，需 EXIT 绑定） |
+
+示例：`https://你的域名/sub?token=<token>&per_exit=1&sticky=1&count=2`
+
+### 与上游的差异
+
+- 上游 [cmliu/edgetunnel](https://github.com/cmliu/edgetunnel)：原版，无地区出口池。
+- [liveinaus/edgetunnel](https://github.com/liveinaus/edgetunnel)：加了 `REGIONS` 地区出口、`do=`/`country=` CF 出口、`per_exit` 固定节点名、`EXIT_ROTATE` 轮换。本分支的 main 与之同步。
+- 本分支 `custom`：在 liveinaus 基础上加 ProxyIP/CF优选IP 双池运行时拉取（默认 EDT-ONE 公开池，env 可换）、`sticky` 固定出口、节点中文名+国旗、订阅转换参数透传与补旗。面板代码未改动。
+
+---
+
 ## 📖 项目简介
 
 **edgetunnel** 是一个基于 CF Workers/Pages 平台的边缘计算隧道解密方案。它能够高效地处理网络流量，并提供强大的管理面板和灵活的节点配置能力。
@@ -162,6 +231,8 @@ Pages cannot define Durable Objects, so `do=` regions and `country=` exits are u
 | **REGIONS** | ❌ | `JP\|socks5://user:pass@1.2.3.4:1080` | Exit regions, one `label\|exit` per line. See [Exit regions](#-exit-regions) |
 | **EXIT_SHARDS** | ❌ | `4` | EXIT objects per location hint for `do=` regions, default `4` |
 | **EXIT_ROTATE** | ❌ | `1` or `true` | Pick a random exit for every new connection instead of one per site, default off. See [Exit rotation](#exit-rotation) |
+| **PROXYIP_URL** | ❌ | `https://example.com/proxyip.txt` | custom 分支：ProxyIP 出口池地址，默认 EDT-ONE 公开池；`off` 关闭自动拉取 |
+| **BESTIP_URL** | ❌ | `https://example.com/bestip.txt` | custom 分支：CF 优选入口池地址，默认 EDT-ONE 公开池；`off` 关闭自动拉取，面板手动优选优先 |
 
 ### 🌏 Exit regions
 
@@ -265,7 +336,7 @@ By default a node keeps the same exit for the same site, which suits logins. Set
 | :--- | :--- |
 | (none) | Normal nodes, plus a `[JP] ...` copy of each preferred IP for every region in `REGIONS` |
 | `region=jp,us` | Only the regions listed (normal nodes are left out) |
-| `per_exit=1` | One node per exit (`JP-1`, `JP-2`, `US-1`, ...) using the worker's own domain as entry, so nodes stay identical between refreshes. Use this form when a client pins nodes by name (for example as a Bemby subscription provider) |
+| `per_exit=1` | One node per exit (`JP-1`, `JP-2`, `US-1`, ...) using the worker's own domain as entry, so nodes stay identical between refreshes. Use this form when a client pins nodes by name |
 | `per_exit=1&country=sg` | Country exits, see above. Takes priority over `REGIONS` |
 
 `region=` is passed through to the subscription converter (Clash, sing-box, ...). `per_exit` and `country` only apply to the raw subscription, so import those as a v2rayN / mixed subscription.

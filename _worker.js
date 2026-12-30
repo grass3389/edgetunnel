@@ -34364,32 +34364,70 @@ Chapter 36
 כֹּה־אָמַר כּוֹרֶשׁ מֶלֶךְ פָּרַס כָּל־מַמְלְכוֹת הָאָרֶץ נָתַן לִי יְהוָה אֱלֹהֵי הַשָּׁמַיִם וְהוּא־פָקַד עָלַי לִבְנוֹת־לוֹ בַיִת בִּירוּשָׁלִַם אֲשֶׁר בִּיהוּדָה מִי־בָכֶם מִכָּל־עַמּוֹ יְהוָה אֱלֹהָיו עִמּוֹ וְיָעַל׃
  */
 
-const __regions_url='https://raw.githubusercontent.com/grass3389/EDT-ONE/main/proxyip/proxyip.txt';
-let __regions_cache=null,__regions_at=0,__regions_promise=null;
-async function __regions_refresh(){
-  if(__regions_promise)return __regions_promise;
-  __regions_promise=(async()=>{
+// ---- custom: ProxyIP / CF优选IP 池运行时拉取（公开 fork 版）----
+// 默认拉 EDT-ONE 公开池；可用 env 覆盖为自己的池子：
+//   PROXYIP_URL: ProxyIP 出口池，格式每行 地区代码|IP:端口
+//   BESTIP_URL : CF 优选入口池，格式每行 IP:端口#备注（面板手动保存的 ADD.txt 优先）
+// 设为 "off" 可关闭对应池子的自动拉取。
+const __pool_defaults={
+  PROXYIP_URL:'https://raw.githubusercontent.com/grass3389/EDT-ONE/main/proxyip/proxyip.txt',
+  BESTIP_URL:'https://raw.githubusercontent.com/grass3389/EDT-ONE/main/Cloudflare/bestip.txt'
+};
+const __pool_cache={};
+async function __pool_fetch(url,validate){
+  const hit=__pool_cache[url];
+  if(hit&&Date.now()-hit.at<3600000)return hit.text;
+  if(hit&&hit.promise)return hit.promise;
+  const promise=(async()=>{
     try{
-      const r=await fetch(__regions_url,{cf:{cacheTtl:1800,cacheEverything:true}});
+      const r=await fetch(url,{cf:{cacheTtl:1800,cacheEverything:true}});
       if(r.ok){
         const t=await r.text();
-        const lines=t.split('\n').map(s=>s.trim()).filter(s=>/^[A-Za-z]{2}\|[^|\s]+:\d+$/.test(s));
-        if(lines.length>=50){__regions_cache=lines.join('\n');__regions_at=Date.now();}
+        const lines=t.split('\n').map(s=>s.trim()).filter(validate);
+        if(lines.length>=50)__pool_cache[url]={text:lines.join('\n'),at:Date.now()};
       }
     }catch(e){}
-    __regions_promise=null;
+    if(__pool_cache[url])delete __pool_cache[url].promise;
+    return __pool_cache[url]?.text||null;
   })();
-  return __regions_promise;
+  __pool_cache[url]={...(hit||{}),promise};
+  return promise;
+}
+async function __pool_get(env,key,validate,ctx){
+  const url=String(env[key]||__pool_defaults[key]||'').trim();
+  if(!url||url.toLowerCase()==='off')return null;
+  const hit=__pool_cache[url];
+  if(hit&&hit.text&&Date.now()-hit.at>3600000&&ctx&&ctx.waitUntil){
+    ctx.waitUntil(__pool_fetch(url,validate));
+    return hit.text;
+  }
+  return Promise.race([__pool_fetch(url,validate),new Promise(res=>setTimeout(()=>res(hit?.text||null),3000))]);
 }
 export default {
   async fetch(request,env,ctx){
-    const stale=!__regions_cache||Date.now()-__regions_at>3600000;
-    if(stale){
-      if(__regions_cache&&ctx&&ctx.waitUntil){ctx.waitUntil(__regions_refresh());}
-      else{await Promise.race([__regions_refresh(),new Promise(res=>setTimeout(res,3000))]);}
+    const [regions,bestip]=await Promise.all([
+      __pool_get(env,'PROXYIP_URL',s=>/^[A-Za-z]{2}\|[^|\s]+:\d+$/.test(s),ctx),
+      __pool_get(env,'BESTIP_URL',s=>/^[^\s#]+:\d+(#.*)?$/.test(s),ctx)
+    ]);
+    if(!regions&&!bestip)return __edt_main.fetch(request,env,ctx);
+    // 面板手动保存的优选（KV ADD.txt）优先：有则不注入 bestip
+    let injectBestip=!!bestip;
+    if(injectBestip&&env.KV&&typeof env.KV.get==='function'){
+      try{if(await env.KV.get('ADD.txt'))injectBestip=false;}catch(e){}
     }
-    if(!__regions_cache)return __edt_main.fetch(request,env,ctx);
-    const wrapped=new Proxy(env,{get(t,p){if(p==='REGIONS')return __regions_cache;return Reflect.get(t,p,t);}});
+    const wrapped=new Proxy(env,{get(t,p){
+      if(p==='REGIONS'&&regions)return regions;
+      if(p==='KV'&&injectBestip){
+        const kv=Reflect.get(t,p,t);
+        if(kv&&typeof kv.get==='function')return new Proxy(kv,{get(kt,kp){
+          if(kp==='get')return async(k,...a)=>k==='ADD.txt'?bestip:kv.get(k,...a);
+          const v=Reflect.get(kt,kp,kt);
+          return typeof v==='function'?v.bind(kt):v;
+        }});
+        return kv;
+      }
+      return Reflect.get(t,p,t);
+    }});
     return __edt_main.fetch(request,wrapped,ctx);
   }
-};
+}
