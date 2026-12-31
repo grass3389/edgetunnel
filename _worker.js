@@ -1,4 +1,4 @@
-﻿const Version = '2026-12-15 15:09:14';
+﻿const Version = '2026-12-31 11:12:56';
 let config_JSON, 缓存SOCKS5白名单 = null, 调试日志打印 = false, 出口地区表 = new Map();
 let SOCKS5白名单 = ['*tapecontent.net', '*cloudatacdn.com', '*loadshare.org', '*cdn-centaurus.com', 'scholar.google.com'];
 const Pages静态页面 = 'https://edt-pages.github.io', EDT_版本号 = Number(String(Version).replace(/\D+/g, ''));
@@ -6474,12 +6474,12 @@ async function 请求优选API(urls, 默认端口 = '443', uid = "000000", 超�
 }
 
 // The hosted admin page checks for updates and downloads the worker from upstream; a script in front sends
-// those requests to this fork. The page itself is streamed through: rewriting 1.4 MB exceeds the free plan's CPU limit.
+// those requests (fetch/XHR/window.open/links, incl. api.github.com/repos/...) to this fork's main branch. The page itself is streamed through: rewriting 1.4 MB exceeds the free plan's CPU limit.
 function 改版管理页(响应) {
 	if (!响应.ok || !响应.body) return 响应;
 	const headers = new Headers(响应.headers);
 	for (const 头 of ['Content-Encoding', 'Content-Length', 'ETag']) headers.delete(头);
-	const 脚本 = `<!DOCTYPE html><script>(()=>{const r=u=>typeof u==='string'?u.replace('.com/${特征码字典[1]}/${'edge' + 'tunnel'}/','.com/liveinaus/${'edge' + 'tunnel'}/'):u,f=window.fetch,o=window.open;window.fetch=(u,...a)=>f.call(window,r(u),...a);window.open=(u,...a)=>o.call(window,r(u),...a)})()</script>`;
+	const 脚本 = `<!DOCTYPE html><script>(()=>{const re=new RegExp('\\.com/(${特征码字典[1]}|liveinaus)/${'edge' + 'tunnel'}(?=[/?#]|$)','g'),re2=new RegExp('/repos/(${特征码字典[1]}|liveinaus)/${'edge' + 'tunnel'}(?=[/?#]|$)','g'),r=u=>typeof u==='string'?u.replace(re,'.com/grass3389/${'edge' + 'tunnel'}').replace(re2,'/repos/grass3389/${'edge' + 'tunnel'}'):u instanceof URL?new URL(r(u.href)):u instanceof Request?new Request(r(u.url),u):u,f=window.fetch,o=window.open,x=XMLHttpRequest.prototype.open;window.fetch=(u,...a)=>f.call(window,r(u),...a);window.open=(u,...a)=>o.call(window,r(u),...a);XMLHttpRequest.prototype.open=function(m,u,...a){return x.call(this,m,r(u),...a)};document.addEventListener('click',e=>{const a=e.target.closest&&e.target.closest('a[href]');if(a)a.href=r(a.href)},true)})()</script>`;
 	const { readable, writable } = new TransformStream();
 	(async () => {
 		const 写入器 = writable.getWriter();

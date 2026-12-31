@@ -1,3 +1,11 @@
+## [2.1.20261231111256] - 2026-12-31 11:12:56
+
+### Change
+
+- **仓库以 main 为主**：原 custom 分支内容（双池拉取、sticky、中文节点名等）同步到 main，main 为默认分支与主线。
+- **面板更新链接改指向本仓库**：管理面板「检查更新/一键更新」的检查、下载与更新日志请求重定向到 grass3389/edgetunnel 的 main，不再覆盖改版功能。
+- **Pages 部署**：Release 的 edgetunnel-pages.zip 由 main 打包；新增 scripts/deploy-pages.mjs，并补充 Pages 上传/Wrangler/Git 连接三种部署说明。
+
 ## [2.1.20261215150914] - 2026-12-15 15:09:14
 
 ### Debug

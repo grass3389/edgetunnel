@@ -16,8 +16,7 @@ jobs:
   release:
     name: Package worker for Cloudflare upload
     runs-on: ubuntu-latest
-    # Fork only, so upstream syncs don't trigger it on the original repo
-    if: ${{ github.event.repository.fork }}
+    # Packages main (the primary branch, incl. dual-pool/sticky) for Workers + Pages
 
     steps:
       - name: Checkout
@@ -43,6 +42,7 @@ jobs:
           VERSION: ${{ steps.pkg.outputs.version }}
         run: |
           cat > notes.md <<EOF
+          Branch: main (primary)
           Commit: ${GITHUB_SHA}
           Worker version: ${VERSION}
 

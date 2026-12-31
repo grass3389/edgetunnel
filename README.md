@@ -1,19 +1,15 @@
 # 🚀 edgetunnel 2.1
 ![后台页面](./img.png)
 
-[![Stars](https://img.shields.io/github/stars/cmliu/edgetunnel?style=flat-square&logo=github)](https://github.com/cmliu/edgetunnel/stargazers)
-[![Forks](https://img.shields.io/github/forks/cmliu/edgetunnel?style=flat-square&logo=github)](https://github.com/cmliu/edgetunnel/network/members)
-[![License](https://img.shields.io/github/license/cmliu/edgetunnel?style=flat-square)](https://github.com/cmliu/edgetunnel/blob/main/LICENSE)
-[![Telegram](https://img.shields.io/badge/Telegram-Group-blue?style=flat-square&logo=telegram)](https://t.me/CMLiussss)
-[![YouTube](https://img.shields.io/badge/YouTube-Channel-red?style=flat-square&logo=youtube)](https://www.youtube.com/watch?v=LeT4jQUh8ok)
-[![zread](https://img.shields.io/badge/Ask_Zread-_.svg?style=flat-square&color=00b0aa&labelColor=000000&logo=data%3Aimage%2Fsvg%2Bxml%3Bbase64%2CPHN2ZyB3aWR0aD0iMTYiIGhlaWdodD0iMTYiIHZpZXdCb3g9IjAgMCAxNiAxNiIgZmlsbD0ibm9uZSIgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIj4KPHBhdGggZD0iTTQuOTYxNTYgMS42MDAxSDIuMjQxNTZDMS44ODgxIDEuNjAwMSAxLjYwMTU2IDEuODg2NjQgMS42MDE1NiAyLjI0MDFWNC45NjAxQzEuNjAxNTYgNS4zMTM1NiAxLjg4ODEgNS42MDAxIDIuMjQxNTYgNS42MDAxSDQuOTYxNTZDNS4zMTUwMiA1LjYwMDEgNS42MDE1NiA1LjMxMzU2IDUuNjAxNTYgNC45NjAxVjIuMjQwMUM1LjYwMTU2IDEuODg2NjQgNS4zMTUwMiAxLjYwMDEgNC45NjE1NiAxLjYwMDFaIiBmaWxsPSIjZmZmIi8%2BCjxwYXRoIGQ9Ik00Ljk2MTU2IDEwLjM5OTlIMi4yNDE1NkMxLjg4ODEgMTAuMzk5OSAxLjYwMTU2IDEwLjY4NjQgMS42MDE1NiAxMS4wMzk5VjEzLjc1OTlDMS42MDE1NiAxNC4xMTM0IDEuODg4MSAxNC4zOTk5IDIuMjQxNTYgMTQuMzk5OUg0Ljk2MTU2QzUuMzE1MDIgMTQuMzk5OSA1LjYwMTU2IDE0LjExMzQgNS42MDE1NiAxMy43NTk5VjExLjAzOTlDNS42MDE1NiAxMC42ODY0IDUuMzE1MDIgMTAuMzk5OSA0Ljk2MTU2IDEwLjM5OTlaIiBmaWxsPSIjZmZmIi8%2BCjxwYXRoIGQ9Ik0xMy43NTg0IDEuNjAwMUgxMS4wMzg0QzEwLjY4NSAxLjYwMDEgMTAuMzk4NCAxLjg4NjY0IDEwLjM5ODQgMi4yNDAxVjQuOTYwMUMxMC4zOTg0IDUuMzEzNTYgMTAuNjg1IDUuNjAwMSAxMS4wMzg0IDUuNjAwMUgxMy43NTg0QzE0LjExMTkgNS42MDAxIDE0LjM5ODQgNS4zMTM1NiAxNC4zOTg0IDQuOTYwMVYyLjI0MDFDMTQuMzk4NCAxLjg4NjY0IDE0LjExMTkgMS42MDAxIDEzLjc1ODQgMS42MDAxWiIgZmlsbD0iI2ZmZiIvPgo8cGF0aCBkPSJNNCAxMkwxMiA0TDQgMTJaIiBmaWxsPSIjZmZmIi8%2BCjxwYXRoIGQ9Ik00IDEyTDEyIDQiIHN0cm9rZT0iI2ZmZiIgc3Ryb2tlLXdpZHRoPSIxLjUiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIvPgo8L3N2Zz4K&logoColor=ffffff)](https://zread.ai/cmliu/edgetunnel)
-[![Ask DeepWiki](https://deepwiki.com/badge.svg)](https://deepwiki.com/cmliu/edgetunnel)
+[![Stars](https://img.shields.io/github/stars/grass3389/edgetunnel?style=flat-square&logo=github)](https://github.com/grass3389/edgetunnel/stargazers)
+[![Forks](https://img.shields.io/github/forks/grass3389/edgetunnel?style=flat-square&logo=github)](https://github.com/grass3389/edgetunnel/network/members)
+[![License](https://img.shields.io/github/license/grass3389/edgetunnel?style=flat-square)](https://github.com/grass3389/edgetunnel/blob/main/LICENSE)
 
 ---
 
 ## 🔀 This fork vs upstream
 
-A fork of [cmliu/edgetunnel](https://github.com/cmliu/edgetunnel) that adds choosing **where traffic exits**, per node. Everything else follows upstream (synced daily).
+A fork of [cmliu/edgetunnel](https://github.com/cmliu/edgetunnel) that adds choosing **where traffic exits**, per node. Everything else follows upstream; `main` is this fork's primary branch.
 
 | | Upstream | This fork |
 | :--- | :--- | :--- |
@@ -23,15 +19,15 @@ A fork of [cmliu/edgetunnel](https://github.com/cmliu/edgetunnel) that adds choo
 | Cloudflare exits by country | ❌ | `/sub?...&per_exit=1&country=sg` finds and remembers exits in that country, no config needed |
 | One IP per node | ❌ | `&unique=1` keeps only exits with distinct IPs, and node names show each exit's IP |
 | Stable per-exit nodes | ❌ | `per_exit=1` gives fixed node names (`JP-1`, `SG-2`, ...) that survive refreshes |
-| Update check in the admin page | Compares with upstream | Compares with and downloads from this fork |
-| Releases | Download the repo zip | [GitHub releases](https://github.com/liveinaus/edgetunnel/releases/latest) with `_worker.js`, a Pages zip and `wrangler.toml` |
+| Update check in the admin page | Compares with upstream | Update checks and downloads are redirected to this fork's `main` (`grass3389/edgetunnel`) |
+| Releases | Download the repo zip | [GitHub releases](https://github.com/grass3389/edgetunnel/releases/latest) with `_worker.js`, a Pages zip and `wrangler.toml` |
 | Deploy | Workers / Pages | Wrangler `--no-bundle` for full features (adds the `EXIT` Durable Object); Workers / Pages still work without `do=` and `country=` |
 
 Without `REGIONS` or the new subscription parameters, the worker behaves the same as upstream.
 
 ---
 
-本分支在 liveinaus/edgetunnel 基础上加了三件事：
+本仓库 `main` 分支在 liveinaus/edgetunnel 基础上加了三件事（原 `custom` 分支内容已同步到 `main`，以 `main` 为主）：
 
 | 改动 | 说明 |
 | :--- | :--- |
@@ -45,14 +41,14 @@ Without `REGIONS` or the new subscription parameters, the worker behaves the sam
 - 本机装好 Node.js（用 `npx wrangler` 部署），并已 `npx wrangler login` 登录 Cloudflare。
 - 免费档即可：Workers + KV + Durable Objects（SQLite 后端）都在免费额度内，日常自用一般够用；流量大时注意 Workers 每日请求数与 KV 读写额度。
 
-> ⚠️ **先分清分支**：本仓库 `main` 分支与 liveinaus 同步，**没有**双池拉取和 `sticky`；`custom` 分支才有本文这些功能。Fork 后默认停在 `main`，部署前务必切到 `custom`。同理，下文 Deploy 章节里 liveinaus 的 Release 文件（`_worker.js` / Pages zip）也不含 custom 功能，不要拿来部署本分支。
+> ℹ️ **分支说明**：`main` 是默认分支、也是主线，含双池拉取、`sticky` 等全部改版功能；原 `custom` 分支内容已同步到 `main`，不再单独维护。Fork 后直接用 `main` 部署即可。Release 文件（`_worker.js` / Pages zip）由本仓库 `main` 自动打包，同样含改版功能。
 
-### 部署步骤（custom 分支）
+### 部署步骤（main 分支）
 
-1. Fork 本仓库，在 GitHub 上切换到 `custom` 分支确认文件；或直接下载该分支的 `_worker.js` 与 `wrangler.toml` 到同一目录。
-2. Cloudflare 建 Worker：推荐 Wrangler 部署（带 `EXIT` Durable Object，`do=`/`country=` 功能完整）；也可以在 Workers 后台粘贴 `_worker.js` 部署（无 DO 时地区池/sticky 照常可用，但 `do=`/`country=` 不可用）。Pages 同理：需把 custom 分支的 `_worker.js` 自行打包上传，liveinaus 的 Pages zip 没有 custom 功能。
+1. Fork 本仓库（默认 `main` 分支即改版主线）；或直接下载 Release 的 `_worker.js` 与 `wrangler.toml` 到同一目录。
+2. Cloudflare 建 Worker：推荐 Wrangler 部署（带 `EXIT` Durable Object，`do=`/`country=` 功能完整）；也可以在 Workers 后台粘贴 `_worker.js` 部署（无 DO 时地区池/sticky 照常可用，但 `do=`/`country=` 不可用）。也可以部署到 Pages（见下文「Pages 部署」）：用 Release 的 `edgetunnel-pages.zip` 上传、`node scripts/deploy-pages.mjs`，或 Pages 连接 GitHub 仓库；Pages 无 Durable Object，`do=`/`country=` 不可用，其余功能照常。
    ```sh
-   git clone -b custom https://github.com/<你的账号>/edgetunnel.git
+   git clone https://github.com/<你的账号>/edgetunnel.git
    cd edgetunnel
    npx wrangler login              # 首次部署先登录
    # 编辑 wrangler.toml：name 改成你的 Worker 名（不要用默认名，也避免 edt/proxy 字样）
@@ -78,11 +74,11 @@ Without `REGIONS` or the new subscription parameters, the worker behaves the sam
 | KV namespace | `KV`（名字写错等于没绑） | 面板配置/日志/手动优选（ADD.txt）无法持久化，`country=` 找到的出口无法缓存；代理与默认双池仍可运行 |
 | Durable Object | `EXIT`（class 同名，含 migration） | `do=` 地区与 `country=` 国家出口不可用；ProxyIP 地区池、`sticky`、普通节点不受影响 |
 
-> ⚠️ 部署报 Error 1101 时：确认用了 `--no-bundle`，并换一个 Worker 名重新部署（同名重部署可能仍报 1101）；域名里避免 edt/proxy 字样。更多问题见文末 custom 故障排查。
+> ⚠️ 部署报 Error 1101 时：确认用了 `--no-bundle`，并换一个 Worker 名重新部署（同名重部署可能仍报 1101）；域名里避免 edt/proxy 字样。更多问题见文末故障排查。
 
-### 更新 custom 分支
+### 更新
 
-拉取 `custom` 分支最新代码后重新 `npx wrangler deploy --no-bundle` 即可，变量与 KV 数据保留。**不要用面板里的「检查更新/一键更新」**：面板更新源是 liveinaus 上游，更新后双池拉取与 `sticky` 会被覆盖掉；已经误更新的，重新按上面步骤部署 custom 分支即可恢复（配置在 KV 里，不会丢）。
+面板里的「检查更新/一键更新」已改指向本仓库 `grass3389/edgetunnel` 的 `main` 分支（检查、下载、更新日志都走本仓库），可以直接用，更新后双池拉取与 `sticky` 不会丢。也可以拉取 `main` 最新代码后重新 `npx wrangler deploy --no-bundle`（Worker）或重新上传 Pages zip / 跑 `node scripts/deploy-pages.mjs`（Pages），变量与 KV 数据保留。注意面板一键更新只换代码、不动绑定；若当初是 Wrangler 部署带 `EXIT` Durable Object，更新后绑定仍在。
 
 ### 池子来源与自定义
 
@@ -114,7 +110,7 @@ sg|[2001:db8::1]:443
 
 池子在内存缓存 1 小时、边缘缓存 30 分钟，池子仓库更新后最多 1 小时自动生效。拉取失败退避 2 分钟再试，期间有旧池用旧池、无旧池回退 env 配置兜底，不影响代理流量。面板里看到的优选（ADD.txt）永远是你手动保存的值；没手动保存时订阅自动用默认优选池，在面板点保存不会把默认池冻结成手动值；手动优选存空即恢复使用默认池。面板保存后其他节点最多 10 秒内同步生效。
 
-### 订阅参数（custom 新增/常用）
+### 订阅参数（改版新增/常用）
 
 在面板复制的订阅链接后追加参数（`token` 由访问域名 + UUID 自动派生，不要手改，更换域名或 UUID 后需重新复制订阅；参数值 `1` 也可写 `true`）：
 
@@ -131,7 +127,7 @@ sg|[2001:db8::1]:443
 
 注意 `count` 在两种模式下含义不同：`sticky` 时是每地区固定出口数（默认 2、上限 5），`country` 时是每国节点数（默认 3、上限 10）。订阅转换（Clash/sing-box 等）会透传 `region`/`per_exit`/`sticky`/`count`/`country`/`ips`/`unique` 参数，转换后节点名自动补回国旗。
 
-### 故障排查（custom）
+### 故障排查
 
 | 现象 | 先查什么 |
 | :--- | :--- |
@@ -143,44 +139,33 @@ sg|[2001:db8::1]:443
 | `sticky` 节点出口还会变 | 是否漏了 `per_exit=1`（单独 `sticky` 无效）；该出口是否已被池子删除（被删必然换新）；客户端是否按名固定了节点。池子正常增删时绝大多数节点不变，少数连带调整属预期 |
 | `country=` 返回 503 | 确认部署方式带 DO（Wrangler 部署；后台粘贴/Pages 无 DO）、或该国没有可用 CF 出口；冷门国家首次搜索较慢，重复请求订阅会继续找 |
 | 面板配置保存后重启就没了 | KV 没绑或绑定名不是 `KV`；Wrangler 部署时确认 `wrangler.toml` 里 KV 三行已取消注释且 id 填对 |
-| custom 功能突然没了（双池/sticky 失效） | 是否用了面板一键更新、或部署了 liveinaus 的 Release 文件/`main` 分支；重新部署 `custom` 分支即可，KV 配置不丢 |
+| 改版功能突然没了（双池/sticky 失效） | 是否部署了上游 cmliu/liveinaus 的 `_worker.js` 或旧 `custom` 分支文件；重新部署本仓库 `main` 分支即可，KV 配置不丢 |
 | 出口地区对不上（查 IP 不是节点地区） | ProxyIP 只改变访问 Cloudflare 托管站点时的出口，非 CF 站点仍从 CF 本身出口；用 CF 托管的 IP 查询站验证，或改用代理出口/`country=` 模式 |
 | 节点能连但很慢 | 换 `sticky` 的其他序号节点、或关 `EXIT_ROTATE` 让同站点固定出口；优选入口不佳时在面板手动换优选，或把 `BESTIP_URL` 换成自己的池 |
 
 ### 与上游的差异
 
 - 上游 [cmliu/edgetunnel](https://github.com/cmliu/edgetunnel)：原版，无地区出口池。
-- [liveinaus/edgetunnel](https://github.com/liveinaus/edgetunnel)：加了 `REGIONS` 地区出口、`do=`/`country=` CF 出口、`per_exit` 固定节点名、`EXIT_ROTATE` 轮换。本分支的 main 与之同步。
-- 本分支 `custom`：在 liveinaus 基础上加 ProxyIP/CF优选IP 双池运行时拉取（默认 EDT-ONE 公开池，env 可换）、`sticky` 固定出口、节点中文名+国旗、订阅转换参数透传与补旗。面板代码未改动。
+- [liveinaus/edgetunnel](https://github.com/liveinaus/edgetunnel)：加了 `REGIONS` 地区出口、`do=`/`country=` CF 出口、`per_exit` 固定节点名、`EXIT_ROTATE` 轮换。本仓库 main 在此基础上继续改版。
+- 本仓库 `main`（原 `custom` 已同步至此）：在 liveinaus 基础上加 ProxyIP/CF优选IP 双池运行时拉取（默认 EDT-ONE 公开池，env 可换）、`sticky` 固定出口、节点中文名+国旗、订阅转换参数透传与补旗；面板更新链接改指向本仓库 `main`。面板代码本身未改动，更新请求由 Worker 注入脚本重定向。
 
 ---
 
 ## 📖 项目简介
 
-**edgetunnel** 是一个基于 CF Workers/Pages 平台的边缘计算隧道解密方案。它能够高效地处理网络流量，并提供强大的管理面板和灵活的节点配置能力。
-
-- 🖥️ **Demo 演示站点**：[https://EDT-Pages.github.io/admin](https://EDT-Pages.github.io/admin)
-
-### ✨ 核心特性
-
-- 🛡️ **协议支持**：支持 VLESS、Trojan、Shadowsocks 等主流协议，深度集成加密传输。
-- 📊 **管理面板**：内置可视化后台，支持实时配置修改、日志查看及流量统计。
-- 🛠️ **部署灵活**：完整适配 CF Workers 及 CF Pages (GitHub / 上传)。
-- 🔄 **订阅系统**：内置自动订阅生成及混淆转换，适配主流客户端（Clash, Sing-box, Surge 等）。
-- ⚡ **性能加速**：支持自定义 ProxyIP、SOCKS5/HTTP 链式代理及优选 API，优化网络延迟。
-- 🌐 **多台适配**：完美适配 Windows, Android, iOS, MacOS 及各种软路由固件。
+**edgetunnel** 是基于 CF Workers/Pages 的边缘隧道方案，支持 VLESS、Trojan、Shadowsocks 等协议，内置管理面板与订阅生成（Clash、sing-box、Surge 等转换）。Demo 面板：[EDT-Pages.github.io/admin](https://EDT-Pages.github.io/admin)（上游演示站）。
 
 ---
 
 ## 💡 Deploy
 
-Every push to `main` that changes the worker publishes a [release](https://github.com/liveinaus/edgetunnel/releases/latest) with three files:
+Every push to `main` that changes the worker publishes a [release](https://github.com/grass3389/edgetunnel/releases/latest) with three files:
 
 | File | Use |
 | :--- | :--- |
-| [`_worker.js`](https://github.com/liveinaus/edgetunnel/releases/latest/download/_worker.js) | Workers dashboard paste, or wrangler |
-| [`edgetunnel-pages.zip`](https://github.com/liveinaus/edgetunnel/releases/latest/download/edgetunnel-pages.zip) | Pages direct upload |
-| [`wrangler.toml`](https://github.com/liveinaus/edgetunnel/releases/latest/download/wrangler.toml) | wrangler config with the `EXIT` Durable Object |
+| [`_worker.js`](https://github.com/grass3389/edgetunnel/releases/latest/download/_worker.js) | Workers dashboard paste, or wrangler |
+| [`edgetunnel-pages.zip`](https://github.com/grass3389/edgetunnel/releases/latest/download/edgetunnel-pages.zip) | Pages direct upload |
+| [`wrangler.toml`](https://github.com/grass3389/edgetunnel/releases/latest/download/wrangler.toml) | wrangler config with the `EXIT` Durable Object |
 
 Pick a method by the features you need:
 
@@ -190,8 +175,8 @@ Pick a method by the features you need:
 | Workers dashboard | ✅ | ❌ |
 | Pages upload | ✅ | ❌ |
 
->[!WARNING]
-> ⚠️ **custom 分支用户注意**：本节的 Release 文件与 Pages zip 来自 liveinaus，不含双池拉取与 `sticky`。部署 custom 请用 `custom` 分支的 `_worker.js` + `wrangler.toml`，步骤见上文「部署步骤（custom 分支）」；面板一键更新同样会覆盖掉 custom 功能。
+>[!NOTE]
+> 本节的 Release 文件与 Pages zip 由本仓库 `main` 分支自动打包，含双池拉取与 `sticky`；面板「检查更新/一键更新」也指向本仓库 `main`。
 
 >[!WARNING]
 > ⚠️ **Error 1101**: always deploy with `wrangler deploy --no-bundle`. Bundling strips the trailing comment block in `_worker.js`, and a worker uploaded without it answers every request with 1101 (it stayed broken after a later `--no-bundle` deploy under the same name, so use a new name if this happens).
@@ -201,7 +186,7 @@ Pick a method by the features you need:
 <details>
 <summary><code><strong>「 Wrangler deploy 」</strong></code></summary>
 
-1. Get the files, either `git clone https://github.com/liveinaus/edgetunnel.git` or download `_worker.js` and `wrangler.toml` from the latest release into one folder.
+1. Get the files, either `git clone https://github.com/grass3389/edgetunnel.git` or download `_worker.js` and `wrangler.toml` from the latest release into one folder.
 
 2. Edit `wrangler.toml`:
    - Set `name` to your worker's name.
@@ -243,7 +228,7 @@ For several accounts, give each its own login with `XDG_CONFIG_HOME=<dir>` on bo
 <details>
 <summary><code><strong>「 Workers dashboard deploy 」</strong></code></summary>
 
-1. Create a Worker, open `Edit code`, replace the contents with the release [`_worker.js`](https://github.com/liveinaus/edgetunnel/releases/latest/download/_worker.js) and click `Deploy`.
+1. Create a Worker, open `Edit code`, replace the contents with the release [`_worker.js`](https://github.com/grass3389/edgetunnel/releases/latest/download/_worker.js) and click `Deploy`.
 2. `Settings` > `Variables`: add **ADMIN** with your admin password.
 3. `Bindings` > `Add binding` > `KV namespace`: variable name **KV**, pick or create a namespace.
 4. `Settings` > `Domains & Routes`: add a custom domain, then open `https://<domain>/admin`.
@@ -257,14 +242,31 @@ The editor has no Durable Object migration, so `do=` regions and `country=` exit
 <details>
 <summary><code><strong>「 Pages upload deploy 」</strong></code></summary>
 
-1. Download [`edgetunnel-pages.zip`](https://github.com/liveinaus/edgetunnel/releases/latest/download/edgetunnel-pages.zip).
+Three ways, all from this repo's `main` branch (the zip is packaged from `main`, `_worker.js` at the zip root, Pages advanced mode):
+
+**A. Upload the release zip**
+
+1. Download [`edgetunnel-pages.zip`](https://github.com/grass3389/edgetunnel/releases/latest/download/edgetunnel-pages.zip).
 2. In Pages, choose `Upload assets`, name the project, `Create project`, upload the zip and `Deploy site`.
 3. `Settings` > `Environment variables` > Production: add **ADMIN** with your admin password.
 4. `Settings` > `Bindings` > `Add` > `KV namespace`: variable name **KV**.
 5. `Deployments` > `Create new deployment`: upload the zip again so the variables and binding take effect.
 6. `Custom domains` > `Set up a custom domain`: use a subdomain (for example `lizi.example.com`) and add the CNAME to `<project>.pages.dev` it asks for. Then open `https://lizi.example.com/admin`.
 
-Pages cannot define Durable Objects, so `do=` regions and `country=` exits are unavailable here. Proxy `REGIONS` work.
+**B. Wrangler script (stages only `_worker.js`)**
+
+```sh
+npx wrangler login
+node scripts/deploy-pages.mjs --name <pages-project> --create   # --create only the first time
+```
+
+Then set **ADMIN** and the **KV** binding in the Pages dashboard and run the script again so they take effect.
+
+**C. Connect the GitHub repo**
+
+Pages > `Create` > `Pages` > `Connect to Git`, pick your fork, production branch `main`, build command empty, build output directory `/`. Every push to `main` then redeploys. Set **ADMIN** + **KV** binding as above. Note this publishes the repo root as static assets alongside `_worker.js`; method A/B upload only `_worker.js`.
+
+Pages cannot define Durable Objects, so `do=` regions and `country=` exits are unavailable here. Proxy `REGIONS`, the dual pools and `sticky` work.
 
 </details>
 
@@ -279,20 +281,20 @@ Pages cannot define Durable Objects, so `do=` regions and `country=` exits are u
 | **HOST** | ❌ | `vless.example.com` | 节点里写的主机名，多个用逗号/换行分隔、第一个为主；不设用访问域名 |
 | **PATH** | ❌ | `/mypath` | 节点路径前缀；不设为 `/`，改后旧节点路径失效需刷新订阅 |
 | **UUID** | ❌ | `90cd4a77-141a-43c9-991b-08263cfe9c10` | 强制固定UUID，只支持**UUIDv4**标准格式 |
-| **PROXYIP** | ❌ | `proxyip.cmliussss.net:443` | 全局自定义反代 IP  |
+| **PROXYIP** | ❌ | `proxyip.example.com:443` | 全局自定义反代 IP  |
 | **URL** | ❌ | `https://cloudflare-error-page-3th.pages.dev` | 默认主页伪装地址（可填写网页 URL） |
-| **GO2SOCKS5** | ❌ | `blog.cmliussss.com`,`*.ip111.cn`,`*google.com` | 强制走 SOCKS5 的名单 (`*` 为全局，域名用逗号分隔) |
+| **GO2SOCKS5** | ❌ | `blog.example.com`,`*.ip111.cn`,`*google.com` | 强制走 SOCKS5 的名单 (`*` 为全局，域名用逗号分隔) |
 | **DEBUG** | ❌ | `1`或`true` | **开发者模式**，默认**关闭**调试日志功能（console.log），设置`1`或`true`则**开启**调试日志功能 |
 | **OFF_LOG** | ❌ | `1`或`true` | 默认**开启**KV日志记录功能，设置`1`或`true`则**关闭**日志记录功能 |
 | **BEST_SUB** | ❌ | `1`或`true` | 默认**关闭**作为**优选订阅生成器**的功能，设置`1`或`true`则**开启**该功能 |
 | **PRELOAD_RACE_DIAL** | ❌ | `1`或`true` | 默认**关闭**作为**预加载竞速拨号**的功能，设置`1`或`true`则**开启**该功能 |
 | **TCP_CONCURRENT_DIAL**   | ❌ | `2` | **TCP 并发拨号数**，默认值为`2`；设置后不再根据中国移动网络自动降为单路 |
 | **PROXY_CONCURRENT_DIAL** | ❌ | `1` | **反代并发拨号数**，默认值为`1`；数值越高连接速度越快，但 IP 切换也越频繁 |
-| **REGIONS** | ❌ | `JP\|socks5://user:pass@1.2.3.4:1080` | Exit regions, one `label\|exit` per line. See [Exit regions](#-exit-regions). custom 分支：默认 ProxyIP 池拉取成功时会整体覆盖它，要用自己的先设 `PROXYIP_URL=off` |
+| **REGIONS** | ❌ | `JP\|socks5://user:pass@1.2.3.4:1080` | Exit regions, one `label\|exit` per line. See [Exit regions](#-exit-regions). 改版：默认 ProxyIP 池拉取成功时会整体覆盖它，要用自己的先设 `PROXYIP_URL=off` |
 | **EXIT_SHARDS** | ❌ | `4` | EXIT objects per location hint for `do=` regions, default `4` |
 | **EXIT_ROTATE** | ❌ | `1` or `true` | Pick a random exit for every new connection instead of one per site, default off. See [Exit rotation](#exit-rotation) |
-| **PROXYIP_URL** | ❌ | `https://example.com/proxyip.txt` | custom 分支：ProxyIP 出口池地址，默认 EDT-ONE 公开池；`off` 关闭自动拉取 |
-| **BESTIP_URL** | ❌ | `https://example.com/bestip.txt` | custom 分支：CF 优选入口池地址，默认 EDT-ONE 公开池；`off` 关闭自动拉取，面板手动优选优先 |
+| **PROXYIP_URL** | ❌ | `https://example.com/proxyip.txt` | 改版：ProxyIP 出口池地址，默认 EDT-ONE 公开池；`off` 关闭自动拉取 |
+| **BESTIP_URL** | ❌ | `https://example.com/bestip.txt` | 改版：CF 优选入口池地址，默认 EDT-ONE 公开池；`off` 关闭自动拉取，面板手动优选优先 |
 
 ### 🌏 Exit regions
 
@@ -390,31 +392,21 @@ By default a node keeps the same exit for the same site, which suits logins. Set
 - Failover still applies. A pinned node (`/region=jp.2`, or any `per_exit=1` node) of a proxy region keeps its own exit.
 - `do=` and `country=` exits are not affected.
 
-#### Subscription parameters
-
-| Parameter | Effect |
-| :--- | :--- |
-| (none) | Normal nodes, plus a `[JP] ...` copy of each preferred IP for every region in `REGIONS` |
-| `region=jp,us` | Only the regions listed (normal nodes are left out) |
-| `per_exit=1` | One node per exit (`JP-1`, `JP-2`, `US-1`, ...) using the worker's own domain as entry, so nodes stay identical between refreshes. Use this form when a client pins nodes by name |
-| `per_exit=1&country=sg` | Country exits, see above. Takes priority over `REGIONS` |
-
-`region=` is passed through to the subscription converter (Clash, sing-box, ...). `per_exit` and `country` only apply to the raw subscription, so import those as a v2rayN / mixed subscription.
+Subscription parameters are listed in the Chinese table above （订阅参数）; `region`/`per_exit`/`sticky`/`count`/`country`/`ips`/`unique` pass through to the subscription converter.
 
 
 ---
 
 ## 🔧 高级实用技巧
-如需修改 **订阅地址里的TOKEN** 和 **用于节点验证的UUID** ，可通过修改变量
-1. 修改`ADMIN`或`KEY`变量的值，可以随机修改 **订阅地址里的TOKEN** 和 **用于节点验证的UUID**
-2. 设置`UUID`变量可以强制固定 **订阅地址里的TOKEN** 和 **用于节点验证的UUID**，注意必须是**UUIDv4**标准格式，否则会导致节点无法使用。
+
+订阅 TOKEN 与节点 UUID 的修改见上文变量说明（`ADMIN`/`KEY` 派生，`UUID` 固定）。
 
 本工具支持通过 **PATH路径** 动态切换底层代理方案：
 
 - 指定 `PROXYIP` 案例
    ```url
-   /proxyip=proxyip.cmliussss.net
-   /?proxyip=proxyip.cmliussss.net
+   /proxyip=proxyip.example.com
+   /?proxyip=proxyip.example.com
    ```
 
 - 指定 `SOCKS5` 案例
@@ -440,46 +432,15 @@ By default a node keeps the same exit for the same site, which suits logins. Set
 
 ## 💻 客户端适配情况
 
-| 平台 | 推荐客户端 |
-| :--- | :--- |
-| **Windows** | [v2rayN](https://github.com/2dust/v2rayN/releases)、[Hiddify](https://github.com/hiddify/hiddify-app/releases)、[FlClash](https://github.com/chen08209/FlClash/releases)、[mihomo-party](https://github.com/mihomo-party-org/clash-party/releases)、[Clash Verge Rev](https://github.com/clash-verge-rev/clash-verge-rev/releases)、[Clashmi](https://github.com/KaringX/clashmi/releases)、[FlyClash](https://github.com/GtxFury/FlyClash/releases)、[Karing](https://github.com/KaringX/karing/releases)、[Bettbox](https://github.com/appshubcc/Bettbox/releases) |
-| **Android** | [v2rayNG](https://github.com/2dust/v2rayNG/releases)、[ClashMetaForAndroid](https://github.com/MetaCubeX/ClashMetaForAndroid/releases/)、[FlClash](https://github.com/chen08209/FlClash/releases)、[Clashmi](https://github.com/KaringX/clashmi/releases)、[Hiddify](https://github.com/hiddify/hiddify-app/releases)、[NekoBox](https://github.com/MatsuriDayo/NekoBoxForAndroid/releases)、[FlyClash](https://github.com/GtxFury/FlyClash/releases)、[Karing](https://github.com/KaringX/karing/releases)、[Bettbox](https://github.com/appshubcc/Bettbox/releases) |
-| **iOS** | Surge、Shadowrocket、Stash、[Hiddify](https://github.com/hiddify/hiddify-app/releases)、Loon、Egern、[Clashmi](https://clashmi.app/download)、[Karing](https://karing.app/)、Quantumult X |
-| **macOS** | [FlClash](https://github.com/chen08209/FlClash/releases)、[mihomo-party](https://github.com/mihomo-party-org/clash-party/releases)、[Clash Verge Rev](https://github.com/clash-verge-rev/clash-verge-rev/releases)、Surge、[Clashmi](https://clashmi.app/download)、[Karing](https://karing.app/)、[FlyClash](https://github.com/GtxFury/FlyClash/releases) |
-| **鸿蒙** | [ClashBox](https://github.com/xiaobaigroup/ClashBox/releases) |
----
-
-## ⭐ 项目热度
-
-![Stargazers over time](https://github.com/cmliu/cmliu/blob/main/star/edgetunnel.svg)
+主流客户端均可导入订阅：Windows/macOS 用 v2rayN、FlClash、Clash Verge Rev；Android 用 v2rayNG、FlClash、ClashMetaForAndroid；iOS 用 Surge、Shadowrocket、Stash、Loon。
 
 ---
 
 ## 🙏 特别鸣谢
-### 💖 赞助支持 - 提供云服务器维持[订阅转换服务](https://sub.cmliussss.net/)
-- [Yuusei Network](https://yuusei.io/)
-- [VMRack](https://www.vmrack.net?ref_code=5Zk7eNhbgL7)
 
-### 🛠 开源代码引用
-- [zizifn/edgetunnel](https://github.com/zizifn/edgetunnel)
-- [3Kmfi6HP/EDtunnel](https://github.com/6Kmfi6HP/EDtunnel)
-- [SHIJS1999/cloudflare-worker-vless-ip](https://github.com/SHIJS1999/cloudflare-worker-vless-ip)
-- [Stanley-baby](https://github.com/Stanley-baby)
-- [ACL4SSR](https://github.com/ACL4SSR/ACL4SSR/tree/master/Clash/config)
-- [股神](https://t.me/CF_NAT/38889)
-- [Workers/Pages Metrics](https://t.me/zhetengsha/3382)
-- [白嫖哥](https://t.me/bestcfipas)
-- [Mingyu](https://github.com/ymyuuu/workers-vless)
-- [ToiCF/CF-Workers-HTTPS](https://github.com/ToiCF/CF-Workers-HTTPS)
-- [ToiCF/CF-Workers-TURN](https://github.com/ToiCF/CF-Workers-TURN)
-- [ToiCF/CF-Workers-SoftEther](https://github.com/ToiCF/CF-Workers-SoftEther)
-- [eooce](https://github.com/eooce/Cloudflare-proxy)
-- [Sukka](https://ip.skk.moe/)
-- [zhangtaile](https://github.com/cmliu/edgetunnel/pull/999)
-- [1345695](https://github.com/1345695/edcloudwasm)
-- [ToiCF/GrainTCP](https://github.com/ToiCF/GrainTCP)
-- [xream](https://github.com/cmliu/edgetunnel/pull/1359)
-- [ToiCF/CF-Workers-TGProxy](https://github.com/ToiCF/CF-Workers-TGProxy)
+- 上游：[cmliu/edgetunnel](https://github.com/cmliu/edgetunnel)、[liveinaus/edgetunnel](https://github.com/liveinaus/edgetunnel)
+- 订阅转换规则：[ACL4SSR](https://github.com/ACL4SSR/ACL4SSR/tree/master/Clash/config)
+- 其余开源引用见上游仓库致谢名单。
 
 ---
 
@@ -487,10 +448,9 @@ By default a node keeps the same exit for the same site, which suits logins. Set
 
 1. 本项目（"edgetunnel"）仅供**教育、科学研究及个人安全测试**之目的。
 2. 使用者在下载或使用本项目代码时，必须严格遵守所在地区的法律法规。
-3. 作者 **cmliu** 对任何滥用本项目代码导致的行为或后果均不承担任何责任。
+3. 本仓库维护者对任何滥用本项目代码导致的行为或后果均不承担任何责任。
 4. 本项目不对因使用代码引起的任何直接或间接损害负责。
 5. 建议在测试完成后 24 小时内删除本项目相关部署。
 
 ---
 
-**如果您觉得项目对您有帮助，请给一个 Star 🌟，这是对我最大的鼓励！**
