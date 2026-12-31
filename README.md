@@ -39,38 +39,73 @@ Without `REGIONS` or the new subscription parameters, the worker behaves the sam
 | CF 优选IP 运行时拉取 | 自动拉取 CF 优选入口池作为优选IP |
 | sticky 固定出口 + 中文名 | `sticky=1&count=2` 每地区生成固定出口节点；节点名为「国旗 + 中文名-序号」，订阅转换后自动补回国旗 |
 
-部署步骤
+### 前置条件
 
-1. Fork 本仓库，切换到 `custom` 分支（或直接下载该分支的 `_worker.js` 与 `wrangler.toml`）。
-2. Cloudflare 建 Worker：推荐 Wrangler 部署（带 `EXIT` Durable Object，`do=`/`country=` 功能完整）；也可以在 Workers 后台粘贴 `_worker.js` 部署（无 DO 时地区池/sticky 照常可用）。
+- 一个 Cloudflare 账号；要用自定义域名的话，域名需已托管在该账号下（只用 `*.workers.dev` 也能跑，但部分网络/客户端对 workers.dev 域名不友好，建议绑自己的域名）。
+- 本机装好 Node.js（用 `npx wrangler` 部署），并已 `npx wrangler login` 登录 Cloudflare。
+- 免费档即可：Workers + KV + Durable Objects（SQLite 后端）都在免费额度内，日常自用一般够用；流量大时注意 Workers 每日请求数与 KV 读写额度。
+
+> ⚠️ **先分清分支**：本仓库 `main` 分支与 liveinaus 同步，**没有**双池拉取和 `sticky`；`custom` 分支才有本文这些功能。Fork 后默认停在 `main`，部署前务必切到 `custom`。同理，下文 Deploy 章节里 liveinaus 的 Release 文件（`_worker.js` / Pages zip）也不含 custom 功能，不要拿来部署本分支。
+
+### 部署步骤（custom 分支）
+
+1. Fork 本仓库，在 GitHub 上切换到 `custom` 分支确认文件；或直接下载该分支的 `_worker.js` 与 `wrangler.toml` 到同一目录。
+2. Cloudflare 建 Worker：推荐 Wrangler 部署（带 `EXIT` Durable Object，`do=`/`country=` 功能完整）；也可以在 Workers 后台粘贴 `_worker.js` 部署（无 DO 时地区池/sticky 照常可用，但 `do=`/`country=` 不可用）。Pages 同理：需把 custom 分支的 `_worker.js` 自行打包上传，liveinaus 的 Pages zip 没有 custom 功能。
    ```sh
    git clone -b custom https://github.com/<你的账号>/edgetunnel.git
    cd edgetunnel
-   # 编辑 wrangler.toml：name 改成你的 Worker 名；创建 KV 并取消注释 KV 绑定填入 id
+   npx wrangler login              # 首次部署先登录
+   # 编辑 wrangler.toml：name 改成你的 Worker 名（不要用默认名，也避免 edt/proxy 字样）
    npx wrangler kv namespace create KV
-   npx wrangler secret put ADMIN   # 面板登录密码，必填
+   # 把输出的 id 填回 wrangler.toml，并取消注释 [[kv_namespaces]] 三行（binding 必须是 KV）
+   npx wrangler secret put ADMIN   # 面板登录密码，必填；用 secret 不要写进 wrangler.toml
    npx wrangler deploy --no-bundle # 必须 --no-bundle，否则 1101
    ```
-3. 绑定：KV 绑定名必须是 `KV`（存配置/日志/优选）；`EXIT` Durable Object 绑定与 migration 已在 `wrangler.toml` 写好，不要删。
-4. 变量（Settings → Variables，或 `wrangler secret put`）：
-   - `ADMIN` 必填，面板登录密码。
-   - `UUID` 可选，固定节点 UUID（UUIDv4）；不设则由 ADMIN 派生，改 ADMIN 会连带改 UUID 和订阅 token。
-   - `EXIT_ROTATE=1` 可选，出口每连接随机轮换（默认关，同一站点固定出口）。
-   - `PROXYIP_URL` / `BESTIP_URL` 可选，见下。
-5. 绑自定义域名（Settings → Domains & Routes），打开 `https://你的域名/admin` 登录面板，在订阅页复制订阅链接。
+3. 绑定（缺了会少功能，见下表）：KV 绑定名必须是 `KV`；`EXIT` Durable Object 绑定与 migration 已在 `wrangler.toml` 写好，不要删、不要改 class 名。
+4. 变量（Settings → Variables，或 `wrangler secret put`；`wrangler.toml` 里 `keep_vars = true`，重新部署不会清掉后台设的变量）：
+   - `ADMIN` 必填，面板登录密码。**这是唯一必填变量**，其余都有默认值。
+   - `UUID` 可选，固定节点 UUID（必须 UUIDv4 格式）；不设则由 `ADMIN`+`KEY` 派生，改 `ADMIN` 或 `KEY` 会连带改 UUID 和订阅 token，旧订阅链接随之失效，需重新复制。
+   - `HOST` 可选，节点里写的主机名（多个用逗号/换行分隔，第一个为主）；不设用访问域名。多域名指向同一 Worker、或想让订阅里的域名与面板域名不同时用。
+   - `PATH` 可选，节点路径前缀（不带斜杠也行）；不设为 `/`。改了之后旧节点路径失效，需刷新订阅。
+   - `EXIT_ROTATE=1` 可选，出口每连接随机轮换（默认关，同一站点固定出口；`sticky` 固定出口节点与 `country=` 节点不受影响）。
+   - `PROXYIP_URL` / `BESTIP_URL` 可选，见下文池子来源。
+   - 其余上游变量（`KEY`、`PROXYIP`、`REGIONS`、`GO2SOCKS5` 等）见下文「环境变量说明」全表。
+5. 绑自定义域名（Settings → Domains & Routes → Add → Custom domain），打开 `https://你的域名/admin` 用 `ADMIN` 登录面板，在订阅页复制订阅链接，再按「订阅参数」一节追加参数导入客户端。
+6. 验证：面板能登录、订阅链接能拉到节点、客户端导入后节点能连通且出口地区符合预期，三步都过才算部署完成。
 
-> ⚠️ 部署报 Error 1101 时：换一个 Worker 名重新部署，并确认用了 `--no-bundle`；域名里避免 edt/proxy 字样。
+| 绑定 | 绑定名 | 缺失时的影响 |
+| :--- | :--- | :--- |
+| KV namespace | `KV`（名字写错等于没绑） | 面板配置/日志/手动优选（ADD.txt）无法持久化，`country=` 找到的出口无法缓存；代理与默认双池仍可运行 |
+| Durable Object | `EXIT`（class 同名，含 migration） | `do=` 地区与 `country=` 国家出口不可用；ProxyIP 地区池、`sticky`、普通节点不受影响 |
+
+> ⚠️ 部署报 Error 1101 时：确认用了 `--no-bundle`，并换一个 Worker 名重新部署（同名重部署可能仍报 1101）；域名里避免 edt/proxy 字样。更多问题见文末 custom 故障排查。
+
+### 更新 custom 分支
+
+拉取 `custom` 分支最新代码后重新 `npx wrangler deploy --no-bundle` 即可，变量与 KV 数据保留。**不要用面板里的「检查更新/一键更新」**：面板更新源是 liveinaus 上游，更新后双池拉取与 `sticky` 会被覆盖掉；已经误更新的，重新按上面步骤部署 custom 分支即可恢复（配置在 KV 里，不会丢）。
 
 ### 池子来源与自定义
 
-> ⚠️ **信任提示**：默认池子是第三方公开仓库（EDT-ONE）的内容，Worker 会定期拉取并用它决定出口（ProxyIP 池）和入口（优选IP 池）。部署即信任该仓库维护者及其账号安全；池内容被更改会直接影响你的节点。不信任或想完全自控时，把 `PROXYIP_URL` / `BESTIP_URL` 设为 `off`，或换成你自己维护的池子地址。
+> ⚠️ **信任提示**：默认池子是第三方公开仓库（EDT-ONE）的内容，Worker 会定期拉取并用它决定出口（ProxyIP 池）和入口（优选IP 池）。部署即信任该仓库维护者及其账号安全；池内容被更改会直接影响你的节点。出口运营者能看到你连接的目标站与未加密内容（TLS 加密内容本身看不到，但目标域名/IP 可见），所以默认池只适合一般用途；介意的话把 `PROXYIP_URL` / `BESTIP_URL` 设为 `off`，或换成你自己维护的池子地址。订阅链接里的 token 等同于节点凭据，不要公开分享。
 
 默认池子来自 EDT-ONE 公开仓库，fork 部署后开箱即用，无需任何配置：
 
 - ProxyIP 出口池：`https://raw.githubusercontent.com/grass3389/EDT-ONE/main/proxyip/proxyip.txt`（格式每行 `地区代码|IP:端口`）
 - CF 优选入口池：`https://raw.githubusercontent.com/grass3389/EDT-ONE/main/Cloudflare/bestip.txt`（格式每行 `IP:端口#备注`）
 
-想用自己的池子，设置环境变量覆盖（格式同上，至少 50 行才生效，拉取失败自动回退到 env `REGIONS`/面板优选）：
+池文件格式（每行一条，空行和不合规行会被自动丢弃；**有效行至少 50 行**整池才生效，不足或拉取失败时回退到 env `REGIONS`/面板优选，有旧池时先用旧池）：
+
+```text
+# ProxyIP 出口池：地区代码|IP:端口，IPv6 需方括号；也可写代理出口
+jp|203.0.113.10:443
+sg|[2001:db8::1]:443
+# CF 优选入口池：IP:端口#备注（备注可带空格）
+203.0.113.30:443#备注示例
+```
+
+> ⚠️ **优先级**：ProxyIP 池拉取成功时会**整体覆盖** env `REGIONS`（只在生成订阅和解析 `/region=` 路径时注入，普通代理流量不拉池）。想完全用自己写的 `REGIONS`，必须同时把 `PROXYIP_URL` 设为 `off`，否则会发现改了 `REGIONS` 不生效。优选池则相反：面板手动保存的优选（ADD.txt）优先于 `BESTIP_URL` 池。
+
+想用自己的池子，设置环境变量覆盖（格式同上）：
 
 | 变量 | 说明 |
 | :--- | :--- |
@@ -81,16 +116,36 @@ Without `REGIONS` or the new subscription parameters, the worker behaves the sam
 
 ### 订阅参数（custom 新增/常用）
 
-在面板复制的订阅链接后追加参数：
+在面板复制的订阅链接后追加参数（`token` 由访问域名 + UUID 自动派生，不要手改，更换域名或 UUID 后需重新复制订阅；参数值 `1` 也可写 `true`）：
 
 | 参数 | 说明 |
 | :--- | :--- |
-| `per_exit=1` | 每地区 1 个节点（出口轮换版），节点名固定，刷新不变 |
-| `per_exit=1&sticky=1&count=2` | 每地区 `count` 个固定出口节点（count 1-5，默认 2，超出自动截断到 5；`sticky` 必须和 `per_exit=1` 一起用，单独用无效），出口写死在节点路径里，适合按名固定节点的客户端。出口按哈希固定：池子增删 IP 时绝大多数节点出口不变，被删的出口必然换新，少数节点可能连带调整 |
-| `region=jp,sg` | 只输出指定地区。地区排序固定为香港、新加坡、日本、韩国、台湾、美国优先，其余按地区代码字母序 |
-| `per_exit=1&country=sg` | CF 国家出口（上游功能，需 EXIT 绑定） |
+| （无） | 普通订阅：优选入口节点 + 每地区一份带地区路径的节点 |
+| `region=jp,sg` | 只输出指定地区（逗号分隔、大小写不敏感），普通节点不再输出。地区排序固定为香港、新加坡、日本、韩国、台湾、美国优先，其余按地区代码字母序。写了不存在的地区代码会被忽略；全部写错时等同没写，返回普通订阅 |
+| `per_exit=1` | 固定节点名版：ProxyIP 池地区每地区 1 个节点（路径 `/region=xx`，出口在池内按站点固定、或开 `EXIT_ROTATE` 时每连接轮换）；`REGIONS` 里配了多个代理出口的地区则每出口 1 个节点（`/region=xx.N`）。节点名固定，刷新不变，适合按名固定节点的客户端；此模式不带优选入口节点，入口用 Worker 域名 |
+| `per_exit=1&sticky=1&count=2` | 每地区 `count` 个固定出口节点（count 1-5，默认 2，超出自动截断到 5，地区出口不足时按实际出口数出节点），出口写死在节点路径里。`sticky` 必须和 `per_exit=1` 一起用，单独用无效；只对 ProxyIP 出口有效，纯代理/`do=` 地区回退为每地区 1 个节点。出口按哈希固定：池子增删 IP 时绝大多数节点出口不变，被删的出口必然换新，少数节点可能连带调整 |
+| `per_exit=1&country=sg` | CF 国家出口（上游功能，需同时 `per_exit=1` 与 `EXIT` 绑定；无可用出口时返回 503）。可多国 `country=sg,jp`，`count` 为每国节点数（1-10，默认 3），`ips=2` 为每节点背后的出口数（1-5，故障自动切换），`unique=1` 只保留不同 IP 的出口。此模式优先于 `sticky`/`region`，两者同写时以 `country` 为准 |
 
 示例：`https://你的域名/sub?token=<token>&per_exit=1&sticky=1&count=2`
+只想要日新两地固定出口：`https://你的域名/sub?token=<token>&region=jp,sg&per_exit=1&sticky=1&count=2`
+
+注意 `count` 在两种模式下含义不同：`sticky` 时是每地区固定出口数（默认 2、上限 5），`country` 时是每国节点数（默认 3、上限 10）。订阅转换（Clash/sing-box 等）会透传 `region`/`per_exit`/`sticky`/`count`/`country`/`ips`/`unique` 参数，转换后节点名自动补回国旗。
+
+### 故障排查（custom）
+
+| 现象 | 先查什么 |
+| :--- | :--- |
+| Error 1101 | 是否用了 `wrangler deploy --no-bundle`；是的话换一个 Worker 名重新部署（同名可能仍 1101）。后台粘贴部署时确认 `_worker.js` 完整复制、没被编辑器截断 |
+| 面板打不开 / 登录密码不对 | `ADMIN`（或别名 `admin`/`PASSWORD`/`password`/`pswd`/`TOKEN`）是否已设置（都没有时密码会回退到 `KEY`/`UUID` 等变量的值，容易对不上）；未设固定 `UUID` 时改过 `ADMIN`/`KEY` 后旧密码与旧订阅 token 同时失效，用新密码登录并重新复制订阅 |
+| 订阅里没有地区节点 | 池是否拉到：池文件有效行不足 50 行、格式不对、或 `PROXYIP_URL=off` 且没配 `REGIONS` 时就没有地区；`region=` 代码是否写对（写错会被忽略）；刚部署/刚改池时等缓存过期（内存缓存约 1 小时、边缘缓存约 30 分钟；拉取失败后约 2 分钟退避重试）再刷新 |
+| 改了 `REGIONS` 不生效 | 默认 ProxyIP 池拉取成功会整体覆盖 `REGIONS`；要用自己的 `REGIONS` 先把 `PROXYIP_URL` 设为 `off` |
+| 改了优选池不生效 | 面板手动保存过优选（ADD.txt）时手动值优先；在面板把优选存空即恢复用池。池更新后按缓存过期生效（内存约 1 小时、边缘约 30 分钟） |
+| `sticky` 节点出口还会变 | 是否漏了 `per_exit=1`（单独 `sticky` 无效）；该出口是否已被池子删除（被删必然换新）；客户端是否按名固定了节点。池子正常增删时绝大多数节点不变，少数连带调整属预期 |
+| `country=` 返回 503 | 确认部署方式带 DO（Wrangler 部署；后台粘贴/Pages 无 DO）、或该国没有可用 CF 出口；冷门国家首次搜索较慢，重复请求订阅会继续找 |
+| 面板配置保存后重启就没了 | KV 没绑或绑定名不是 `KV`；Wrangler 部署时确认 `wrangler.toml` 里 KV 三行已取消注释且 id 填对 |
+| custom 功能突然没了（双池/sticky 失效） | 是否用了面板一键更新、或部署了 liveinaus 的 Release 文件/`main` 分支；重新部署 `custom` 分支即可，KV 配置不丢 |
+| 出口地区对不上（查 IP 不是节点地区） | ProxyIP 只改变访问 Cloudflare 托管站点时的出口，非 CF 站点仍从 CF 本身出口；用 CF 托管的 IP 查询站验证，或改用代理出口/`country=` 模式 |
+| 节点能连但很慢 | 换 `sticky` 的其他序号节点、或关 `EXIT_ROTATE` 让同站点固定出口；优选入口不佳时在面板手动换优选，或把 `BESTIP_URL` 换成自己的池 |
 
 ### 与上游的差异
 
@@ -134,6 +189,9 @@ Pick a method by the features you need:
 | Wrangler (recommended) | ✅ | ✅ |
 | Workers dashboard | ✅ | ❌ |
 | Pages upload | ✅ | ❌ |
+
+>[!WARNING]
+> ⚠️ **custom 分支用户注意**：本节的 Release 文件与 Pages zip 来自 liveinaus，不含双池拉取与 `sticky`。部署 custom 请用 `custom` 分支的 `_worker.js` + `wrangler.toml`，步骤见上文「部署步骤（custom 分支）」；面板一键更新同样会覆盖掉 custom 功能。
 
 >[!WARNING]
 > ⚠️ **Error 1101**: always deploy with `wrangler deploy --no-bundle`. Bundling strips the trailing comment block in `_worker.js`, and a worker uploaded without it answers every request with 1101 (it stayed broken after a later `--no-bundle` deploy under the same name, so use a new name if this happens).
@@ -216,8 +274,10 @@ Pages cannot define Durable Objects, so `do=` regions and `country=` exits are u
 
 | 变量名 | 必填 | 示例 | 详细备注 |
 | :--- | :---: | :--- | :--- |
-| **ADMIN** | ✅ | `123456` | 后台管理面板登录密码 |
-| **KEY** | ❌ | `CMLiussss` | 快速订阅路径密钥，访问 `/CMLiussss` 即可快速获取节点 |
+| **ADMIN** | ✅ | `123456` | 后台管理面板登录密码（唯一必填变量；别名 `admin`/`PASSWORD`/`password`/`pswd`/`TOKEN` 也可，但只建议用 `ADMIN`，多个别名同时设置时取值优先级以代码实现为准） |
+| **KEY** | ❌ | `CMLiussss` | 加密密钥，参与派生 UUID 与订阅 token，改它会连带改派生 UUID/token（设了固定 `UUID` 时 UUID 与订阅 token 均不变）；设了它还可访问 `/<KEY的值>` 快速跳转订阅（需绑 KV）。没设 `ADMIN` 时它还会充当面板密码，不建议这样用 |
+| **HOST** | ❌ | `vless.example.com` | 节点里写的主机名，多个用逗号/换行分隔、第一个为主；不设用访问域名 |
+| **PATH** | ❌ | `/mypath` | 节点路径前缀；不设为 `/`，改后旧节点路径失效需刷新订阅 |
 | **UUID** | ❌ | `90cd4a77-141a-43c9-991b-08263cfe9c10` | 强制固定UUID，只支持**UUIDv4**标准格式 |
 | **PROXYIP** | ❌ | `proxyip.cmliussss.net:443` | 全局自定义反代 IP  |
 | **URL** | ❌ | `https://cloudflare-error-page-3th.pages.dev` | 默认主页伪装地址（可填写网页 URL） |
@@ -228,7 +288,7 @@ Pages cannot define Durable Objects, so `do=` regions and `country=` exits are u
 | **PRELOAD_RACE_DIAL** | ❌ | `1`或`true` | 默认**关闭**作为**预加载竞速拨号**的功能，设置`1`或`true`则**开启**该功能 |
 | **TCP_CONCURRENT_DIAL**   | ❌ | `2` | **TCP 并发拨号数**，默认值为`2`；设置后不再根据中国移动网络自动降为单路 |
 | **PROXY_CONCURRENT_DIAL** | ❌ | `1` | **反代并发拨号数**，默认值为`1`；数值越高连接速度越快，但 IP 切换也越频繁 |
-| **REGIONS** | ❌ | `JP\|socks5://user:pass@1.2.3.4:1080` | Exit regions, one `label\|exit` per line. See [Exit regions](#-exit-regions) |
+| **REGIONS** | ❌ | `JP\|socks5://user:pass@1.2.3.4:1080` | Exit regions, one `label\|exit` per line. See [Exit regions](#-exit-regions). custom 分支：默认 ProxyIP 池拉取成功时会整体覆盖它，要用自己的先设 `PROXYIP_URL=off` |
 | **EXIT_SHARDS** | ❌ | `4` | EXIT objects per location hint for `do=` regions, default `4` |
 | **EXIT_ROTATE** | ❌ | `1` or `true` | Pick a random exit for every new connection instead of one per site, default off. See [Exit rotation](#exit-rotation) |
 | **PROXYIP_URL** | ❌ | `https://example.com/proxyip.txt` | custom 分支：ProxyIP 出口池地址，默认 EDT-ONE 公开池；`off` 关闭自动拉取 |
