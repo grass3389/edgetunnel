@@ -27,7 +27,7 @@ Without `REGIONS` or the new subscription parameters, the worker behaves the sam
 
 ---
 
-本仓库 `main` 分支在 liveinaus/edgetunnel 基础上加了三件事（原 `custom` 分支内容已同步到 `main`，以 `main` 为主）：
+本仓库 `main` 分支在 liveinaus/edgetunnel 基础上加了三件事：
 
 | 改动 | 说明 |
 | :--- | :--- |
