@@ -27,7 +27,7 @@ Without `REGIONS` or the new subscription parameters, the worker behaves the sam
 
 ---
 
-本仓库 `main` 分支在 liveinaus/edgetunnel 基础上加了三件事：
+本仓库在 liveinaus/edgetunnel 基础上加了三件事：
 
 | 改动 | 说明 |
 | :--- | :--- |
@@ -41,7 +41,6 @@ Without `REGIONS` or the new subscription parameters, the worker behaves the sam
 - 本机装好 Node.js（用 `npx wrangler` 部署），并已 `npx wrangler login` 登录 Cloudflare。
 - 免费档即可：Workers + KV + Durable Objects（SQLite 后端）都在免费额度内，日常自用一般够用；流量大时注意 Workers 每日请求数与 KV 读写额度。
 
-> ℹ️ **分支说明**：`main` 是默认分支、也是主线，含双池拉取、`sticky` 等全部改版功能；原 `custom` 分支内容已同步到 `main`，不再单独维护。Fork 后直接用 `main` 部署即可。Release 文件（`_worker.js` / Pages zip）由本仓库 `main` 自动打包，同样含改版功能。
 
 ### 部署步骤
 
