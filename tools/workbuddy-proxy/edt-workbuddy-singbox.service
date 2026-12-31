@@ -1,0 +1,20 @@
+[Unit]
+Description=EDT sticky nodes as local socks5 inbounds (for WorkBuddy proxy pool)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+ExecStartPre=/usr/local/bin/sing-box check -c /opt/edt-workbuddy/sing-box.json
+ExecStart=/usr/local/bin/sing-box run -c /opt/edt-workbuddy/sing-box.json
+Restart=on-failure
+RestartSec=5
+StartLimitIntervalSec=300
+StartLimitBurst=5
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+
+[Install]
+WantedBy=multi-user.target
