@@ -43,9 +43,9 @@ Without `REGIONS` or the new subscription parameters, the worker behaves the sam
 
 > ℹ️ **分支说明**：`main` 是默认分支、也是主线，含双池拉取、`sticky` 等全部改版功能；原 `custom` 分支内容已同步到 `main`，不再单独维护。Fork 后直接用 `main` 部署即可。Release 文件（`_worker.js` / Pages zip）由本仓库 `main` 自动打包，同样含改版功能。
 
-### 部署步骤（main 分支）
+### 部署步骤
 
-1. Fork 本仓库（默认 `main` 分支即改版主线）；或直接下载 Release 的 `_worker.js` 与 `wrangler.toml` 到同一目录。
+1. Fork 本仓库；或直接下载 Release 的 `_worker.js` 与 `wrangler.toml` 到同一目录。
 2. Cloudflare 建 Worker：推荐 Wrangler 部署（带 `EXIT` Durable Object，`do=`/`country=` 功能完整）；也可以在 Workers 后台粘贴 `_worker.js` 部署（无 DO 时地区池/sticky 照常可用，但 `do=`/`country=` 不可用）。也可以部署到 Pages（见下文「Pages 部署」）：用 Release 的 `edgetunnel-pages.zip` 上传、`node scripts/deploy-pages.mjs`，或 Pages 连接 GitHub 仓库；Pages 无 Durable Object，`do=`/`country=` 不可用，其余功能照常。
    ```sh
    git clone https://github.com/<你的账号>/edgetunnel.git
