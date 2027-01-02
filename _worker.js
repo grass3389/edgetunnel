@@ -2407,16 +2407,35 @@ function 字符串哈希(文本) {
 	return h >>> 0;
 }
 
-// mode=sticky: rendezvous hashing on the node seed, so a node keeps its exit
-// while it stays in the live pool and falls to the next live exit when it is
-// marked dead or leaves the pool. mode=rotate: a new random order per
-// connection. Dead-marked exits always sort last, in both modes.
-function 排序出口池(出口池, 选项 = {}) {
+// mode=sticky: all nodes of a region share one deterministic ranking of the
+// live exits (rendezvous hash without the seed), and node seed N starts at
+// rank N of that ranking. So count>=2 sticky nodes get different first
+// exits whenever at least count exits are live, even after some exits are
+// marked dead: the ranking is recomputed over the live set, so seeds
+// 1..live always start on distinct exits. Strictly no sharing: a seed
+// beyond the live count gets no exit at all (empty list) and its connection
+// fails instead of sharing another node's exit; that failure marks nothing
+// and does not disturb the other nodes. Retry goes to later ranks only,
+// never back to ranks allocated to lower seeds. A node keeps its exit
+// while it stays live and falls to the next live exit when it is marked
+// dead or leaves the pool.
+// mode=rotate: a new random order per connection; separate connections
+// cannot coordinate, so rotate nodes may still land on the same exit.
+// Dead-marked exits always sort last, in both modes.
+function 排序候选出口(候选, 选项, 取键) {
 	const 轮换 = 选项.模式 === 'rotate';
-	return 出口池
-		.map(出口 => ({ 出口, 分数: 轮换 ? Math.random() : 字符串哈希(`${选项.池 || 'full'}|${选项.地区代码 || ''}|${选项.种子 || 1}|${出口键(出口)}`), 失活: 出口已失活(出口键(出口), 选项.池版本) }))
-		.sort((a, b) => (a.失活 - b.失活) || (b.分数 - a.分数))
-		.map(x => x.出口);
+	const 评分 = 候选
+		.map(项 => { const 键 = 取键(项); return { 项, 键, 分数: 轮换 ? Math.random() : 字符串哈希(`${选项.池 || 'full'}|${选项.地区代码 || ''}|${键}`), 失活: 出口已失活(键, 选项.池版本) }; })
+		.sort((a, b) => (b.分数 - a.分数) || (a.键 < b.键 ? -1 : a.键 > b.键 ? 1 : 0));
+	if (轮换) return 评分.sort((a, b) => a.失活 - b.失活).map(x => x.项);
+	const 活 = 评分.filter(x => !x.失活), 死 = 评分.filter(x => x.失活);
+	const 种子 = Math.max(1, Math.floor(Number(选项.种子) || 1));
+	if (!活.length) return 种子 === 1 ? 死.map(x => x.项) : [];
+	if (种子 > 活.length) return [];
+	return 活.slice(种子 - 1).concat(死).map(x => x.项);
+}
+function 排序出口池(出口池, 选项 = {}) {
+	return 排序候选出口(出口池, 选项, 出口键);
 }
 
 async function forwardataTCP(host, portNum, rawData, ws, respHeader, remoteConnWrapper, yourUUID, request = null, 反代上下文 = {}, 允许木马反代 = false, 木马反代首包数据 = null, 仅建立连接 = false) {
@@ -6891,12 +6910,13 @@ async function 解析地址端口(proxyIP, 目标域名 = 'dash.cloudflare.com',
 	const 去重数组 = [...new Map(所有反代数组.map(项 => [`${项[0]}:${项[1]}`, 项])).values()];
 	const 轮换 = 选项.模式 === 'rotate';
 	log(`[反代解析] pool=${选项.池 || 'full'} region=${选项.地区代码 || '-'} mode=${轮换 ? 'rotate' : 'sticky'} seed=${选项.种子 || 1} 目标站点: ${目标域名}`);
-	// Sticky rendezvous-scores each exit by node seed; dead-marked exits go last
-	// so the retry list (first 8) is live exits first, in both modes.
-	const 洗牌后 = 去重数组
-		.map(项 => ({ 项, 分数: 轮换 ? Math.random() : 字符串哈希(`${选项.池 || 'full'}|${选项.地区代码 || ''}|${选项.种子 || 1}|${项[0]}:${项[1]}`), 失活: 出口已失活(`${选项.池 || 'full'}|${选项.地区代码 || ''}|${项[0]}:${项[1]}`, 选项.池版本) }))
-		.sort((a, b) => (a.失活 - b.失活) || (b.分数 - a.分数))
-		.map(x => x.项);
+	// Same mutual-exclusion ranking as the proxy pool: sticky seed N starts
+	// at rank N of the shared live ranking; dead-marked exits go last so the
+	// retry list (first 8) is live exits first, in both modes.
+	const 洗牌后 = 排序候选出口(去重数组, 选项, 项 => `${选项.池 || 'full'}|${选项.地区代码 || ''}|${项[0]}:${项[1]}`);
+	// Strict mutual exclusion: an excess sticky node gets no exit and the
+	// connection fails here, instead of sharing or falling back to direct.
+	if (去重数组.length && !洗牌后.length) throw new Error(`[出口互斥] ${选项.池 || 'full'} ${选项.地区代码 || ''}.${选项.种子 || 1} 活出口不足，无可用出口`);
 	const 解析结果 = 洗牌后.slice(0, 8);
 	log(`[反代解析] 解析完成 总数: ${解析结果.length}个\n${解析结果.map(([ip, port], index) => `${index + 1}. ${ip}:${port}`).join('\n')}`);
 	return 解析结果;
