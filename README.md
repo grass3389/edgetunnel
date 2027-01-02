@@ -39,7 +39,7 @@ Without `REGIONS` or the new subscription parameters, the worker behaves the sam
 
 - 一个 Cloudflare 账号；要用自定义域名的话，域名需已托管在该账号下（只用 `*.workers.dev` 也能跑，但部分网络/客户端对 workers.dev 域名不友好，建议绑自己的域名）。
 - 本机装好 Node.js（用 `npx wrangler` 部署），并已 `npx wrangler login` 登录 Cloudflare。
-- 免费档即可：Workers + KV + Durable Objects（SQLite 后端）都在免费额度内，日常自用一般够用；流量大时注意 Workers 每日请求数与 KV 读写额度。
+- 免费档即可：Workers + KV + Durable Objects（SQLite 后端）都在免费额度内，日常使用一般够用；流量大时注意 Workers 每日请求数与 KV 读写额度。
 
 
 ### 部署步骤
