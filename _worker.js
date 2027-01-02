@@ -450,8 +450,11 @@ const 主程序 = {
 								if (!国家节点.length) return new Response(`No Cloudflare exit found in ${未找到.join(', ')} yet; retry to keep searching. Seen so far: ${Object.keys(国家位置提示).join(', ').toUpperCase()}`, { status: 503, headers: { 'Content-Type': 'text/plain;charset=utf-8' } });
 							}
 							if (按出口订阅 && !订阅国家.length && !订阅地区.length) return new Response(`No ${订阅池} pool regions available${订阅地区参数 ? ' for region=' + 订阅地区参数 : ''}; pool may be off or still loading, retry later.`, { status: 503, headers: { 'Content-Type': 'text/plain;charset=utf-8' } });
+							// count caps at the region's actual exit count: a region with
+							// fewer exits than count gets that many nodes, zero exits none.
+							const 地区出口数 = (地区) => { const r = 本请求地区表.get(地区); return r ? r.代理.length + r.反代IP.length + r.CF位置.length : 0; };
 							const 订阅节点列表 = 订阅国家.length ? 国家节点 : 按出口订阅
-								? 订阅地区.flatMap(地区 => Array.from({ length: 每地区数量 }, (_, i) =>
+								? 订阅地区.flatMap(地区 => Array.from({ length: Math.min(每地区数量, 地区出口数(地区)) }, (_, i) =>
 									[下个入口(), null, `${地区节点名(地区)}-${i + 1}`, `pool=${订阅池}/mode=${订阅模式}/region=${地区}.${i + 1}`]))
 								: [
 									...(订阅地区参数 && 订阅地区.length ? [] : 完整优选IP.map(地址 => [地址, null, null])),
@@ -2389,10 +2392,14 @@ const 出口失败记录 = new Map(), 出口握手超时毫秒 = 5000;
 // Dead-exit marks are keyed pool|region|exit and only count for the pool
 // version they were made under: a pool update (new version) clears them.
 const 出口键 = (出口) => `${出口.池 || 'full'}|${出口.地区代码 || ''}|${出口.代理类型}://${出口.代理参数?.hostname}:${出口.代理参数?.port}`;
-const 出口失活毫秒 = 30 * 60 * 1000;
-const 出口已失活 = (键, 池版本) => { const r = 出口失败记录.get(键); return !!r && r.池版本 === (池版本 || '') && Date.now() - r.at < 出口失活毫秒; };
+// Failure-count cooldown: a one-off failure cools briefly, repeated
+// failures cool progressively longer (2/5/10/20/30 min); a failure
+// more than 30 min after the previous one restarts the count. A success clears
+// the record; a pool-version change stops old marks counting at all.
+const 出口冷却毫秒 = [2, 5, 10, 20, 30].map(m => m * 60 * 1000);
+const 出口已失活 = (键, 池版本) => { const r = 出口失败记录.get(键); return !!r && r.池版本 === (池版本 || '') && Date.now() < r.冷却至; };
 // Evict oldest marks first instead of clearing the whole map.
-const 标记出口失活 = (键, 池版本) => { 出口失败记录.delete(键); while (出口失败记录.size >= 5000) 出口失败记录.delete(出口失败记录.keys().next().value); 出口失败记录.set(键, { at: Date.now(), 池版本: 池版本 || '' }); };
+const 标记出口失活 = (键, 池版本) => { const 旧 = 出口失败记录.get(键); const 次数 = (旧 && 旧.池版本 === (池版本 || '') && Date.now() - 旧.at < 30 * 60 * 1000 ? 旧.次数 : 0) + 1; 出口失败记录.delete(键); while (出口失败记录.size >= 5000) 出口失败记录.delete(出口失败记录.keys().next().value); 出口失败记录.set(键, { at: Date.now(), 次数, 冷却至: Date.now() + 出口冷却毫秒[Math.min(次数, 出口冷却毫秒.length) - 1], 池版本: 池版本 || '' }); };
 
 function 字符串哈希(文本) {
 	let h = 0x811c9dc5;
