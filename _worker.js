@@ -10,7 +10,7 @@ const 地区排序 = (a, b) => { const la = String(a).toLowerCase(), lb = String
 const WS早期数据最大字节 = 8 * 1024, WS早期数据最大头长度 = Math.ceil(WS早期数据最大字节 * 4 / 3) + 4;
 const 上行合包目标字节 = 20 * 1024, 上行队列最大字节 = 16 * 1024 * 1024, 上行队列最大条目 = 4096;
 const 下行Grain包字节 = 32 * 1024, 下行Grain尾部阈值 = 512, 下行Grain低水位字节 = Math.max(4096, 下行Grain尾部阈值 * 12), 下行Grain最大等待轮次 = 4;
-let TCP并发拨号数 = 2, 反代并发拨号数 = 1, 预加载竞速拨号 = false, 出口轮换 = false;
+let TCP并发拨号数 = 2, 反代并发拨号数 = 1, 预加载竞速拨号 = false;
 ///////////////////////////////////////////////////////查杀特征码///////////////////////////////////////////////
 const 特征码字典 = [
 	(Proxy.name + "IP").toUpperCase(),
@@ -42,7 +42,6 @@ const 主程序 = {
 		const 访问路径 = url.pathname.slice(1).toLowerCase();
 		调试日志打印 = ['1', 'true'].includes(env.DEBUG) || 调试日志打印;
 		预加载竞速拨号 = ['1', 'true'].includes(env.PRELOAD_RACE_DIAL) || 预加载竞速拨号;
-		出口轮换 = ['1', 'true'].includes(String(env.EXIT_ROTATE || '').toLowerCase());
 		反代并发拨号数 = Math.max(1, Number(env.PROXY_CONCURRENT_DIAL) || 反代并发拨号数);
 		TCP并发拨号数 = Math.max(1, Number(env.TCP_CONCURRENT_DIAL) || TCP并发拨号数);
 		if (!env.TCP_CONCURRENT_DIAL && TCP并发拨号数 !== 1 && 识别运营商(request) === 'cmcc') TCP并发拨号数 = 1;
@@ -58,7 +57,10 @@ const 主程序 = {
 			if (env.GO2SOCKS5) SOCKS5白名单 = [...new Set(SOCKS5白名单.concat(await 整理成数组(env.GO2SOCKS5)))];
 			缓存SOCKS5白名单 = SOCKS5白名单;
 		} else SOCKS5白名单 = 缓存SOCKS5白名单;
-		出口地区表 = 解析出口地区(env.REGIONS);
+		// Snapshot per request: concurrent full/pure requests in one isolate
+		// must never read each other's region table through the global.
+		const 本请求地区表 = 解析出口地区(env.REGIONS);
+		出口地区表 = 本请求地区表;
 		if (管理员密码 && (upgradeHeader === 'websocket' || request.method === 'POST')) {
 			const CF出口响应 = await 转交CF出口(request, url, env);
 			if (CF出口响应) return CF出口响应;
@@ -81,11 +83,11 @@ const 主程序 = {
 				if (请求前8总和 === 目标前8总和 && 请求UUID.slice(-12) === 目标UUID.slice(-12)) return new Response(JSON.stringify({ Version: EDT_版本号 }), { status: 200, headers: { 'Content-Type': 'application/json;charset=utf-8' } });
 			}
 		} else if (管理员密码 && upgradeHeader === 'websocket') {// WebSocket代理
-			const 反代上下文 = await 反代参数获取(url, userID, 默认反代IP, 默认反代兜底);
+			const 反代上下文 = await 反代参数获取(url, userID, 默认反代IP, 默认反代兜底, { 池: env.__EDT_POOL || 'full', 池版本: env.__EDT_POOL_VERSION || '', 地区表: 本请求地区表 });
 			log(`[WebSocket] 命中请求: ${url.pathname}${url.search}`);
 			return await 处理WS请求(request, userID, url, 反代上下文);
 		} else if (管理员密码 && !访问路径.startsWith('admin/') && 访问路径 !== 'login' && request.method === 'POST') {// gRPC/埃克斯HTTP代理
-			const 反代上下文 = await 反代参数获取(url, userID, 默认反代IP, 默认反代兜底);
+			const 反代上下文 = await 反代参数获取(url, userID, 默认反代IP, 默认反代兜底, { 池: env.__EDT_POOL || 'full', 池版本: env.__EDT_POOL_VERSION || '', 地区表: 本请求地区表 });
 			const 命中埃克斯HTTP特征 = !!request.headers.get(本机标识头) || !!url.searchParams.get(本机标识键);
 			if (!命中埃克斯HTTP特征 && contentType.startsWith('application/grpc')) {
 				log(`[gRPC] 命中请求: ${url.pathname}${url.search}`);
@@ -316,7 +318,7 @@ const 主程序 = {
 					响应.headers.set('Set-Cookie', 'auth=; Path=/; Max-Age=0; HttpOnly');
 					return 响应;
 				} else if (访问路径 === 'sub') {//处理订阅请求
-					const 订阅TOKEN = await MD5MD5(host + userID), 作为优选订阅生成器 = ['1', 'true'].includes(env.BEST_SUB) && url.searchParams.get('host') === 'example.com' && url.searchParams.get('uuid') === '00000000-0000-4000-8000-000000000000' && UA.toLowerCase().includes('tunnel (https://github.com/' + 特征码字典[1] + '/edge');
+					const 订阅TOKEN = await MD5MD5(host + userID);
 					const 请求TOKEN = url.searchParams.get('token');
 					const 用户客户端请求订阅 = 请求TOKEN === 订阅TOKEN;
 					const 当前日序号 = Math.floor(Date.now() / 86400000);
@@ -326,10 +328,9 @@ const 主程序 = {
 						MD5MD5(订阅转换后端TOKEN种子 + (当前日序号 - 1)),
 					]);
 					const 订阅转换后端请求订阅 = 请求TOKEN === 今日订阅转换后端专属TOKEN || 请求TOKEN === 昨日订阅转换后端专属TOKEN;
-					if (用户客户端请求订阅 || 订阅转换后端请求订阅 || 作为优选订阅生成器) {
+					if (用户客户端请求订阅 || 订阅转换后端请求订阅) {
 						config_JSON = await 读取config_JSON(env, host, userID, UA);
-						if (作为优选订阅生成器) ctx.waitUntil(请求日志记录(env, request, 访问IP, 'Get_Best_SUB', config_JSON, false));
-						else ctx.waitUntil(请求日志记录(env, request, 访问IP, 'Get_SUB', config_JSON));
+						ctx.waitUntil(请求日志记录(env, request, 访问IP, 'Get_SUB', config_JSON));
 						const ua = UA.toLowerCase();
 						const responseHeaders = {
 							"content-type": "text/plain; charset=utf-8",
@@ -343,7 +344,7 @@ const 主程序 = {
 							const total = Number.isFinite(config_JSON.CF.Usage.max) ? (config_JSON.CF.Usage.max / 1000) * 1024 : 1024 * 100;
 							responseHeaders["Subscription-Userinfo"] = `upload=${pagesSum}; download=${workersSum}; total=${total}; expire=4102329600`; // 2099-12-31 到期时间
 						}
-						const isSubConverterRequest = url.searchParams.has('b64') || url.searchParams.has('base64') || request.headers.get('subconverter-request') || request.headers.get('subconverter-version') || ua.includes('subconverter') || ua.includes(('CF-Workers-SUB').toLowerCase()) || 作为优选订阅生成器;
+						const isSubConverterRequest = url.searchParams.has('b64') || url.searchParams.has('base64') || request.headers.get('subconverter-request') || request.headers.get('subconverter-version') || ua.includes('subconverter') || ua.includes(('CF-Workers-SUB').toLowerCase());
 						const 订阅类型 = isSubConverterRequest
 							? 'mixed'
 							: url.searchParams.has('target')
@@ -416,16 +417,19 @@ const 主程序 = {
 							const isLoonOrSurge = ua.includes('loon') || ua.includes('surge');
 							const { type: 传输协议, 路径字段名, 域名字段名 } = 获取传输协议配置(config_JSON);
 							const 订阅地区参数 = url.searchParams.get('region');
-							const 订阅地区 = 作为优选订阅生成器 ? [] : [...出口地区表.keys()].filter(k => !订阅地区参数 || 订阅地区参数.toLowerCase().split(',').includes(k)).sort(地区排序);
-							// per_exit: one node per exit with a fixed name, so a client that pins by name keeps its exit across refreshes
-							const 按出口订阅 = ['1', 'true'].includes(url.searchParams.get('per_exit'));
-							// sticky=1: pin each node to one specific exit (proxyip= path), count nodes per region
-							const 粘性订阅 = ['1', 'true'].includes(url.searchParams.get('sticky'));
-							const 粘性数量 = Math.min(5, Math.max(1, Number(url.searchParams.get('count')) || 2));
+							const 订阅地区 = [...本请求地区表.keys()].filter(k => !订阅地区参数 || 订阅地区参数.toLowerCase().split(',').includes(k)).sort(地区排序);
+							// pool=full|pure picks the exit pool, mode=sticky|rotate the exit choice,
+							// count nodes per region; the node path encodes pool/mode/region/seed so
+							// connecting uses the same pool. Sticky seeds into the live pool (no
+							// pinned IP), rotate draws a random live exit per connection.
+							const 订阅池 = (url.searchParams.get('pool') || 'full').toLowerCase() === 'pure' ? 'pure' : 'full';
+							const 订阅模式 = (url.searchParams.get('mode') || 'sticky').toLowerCase() === 'rotate' ? 'rotate' : 'sticky';
+							const 按出口订阅 = url.searchParams.has('pool') || url.searchParams.has('mode') || url.searchParams.has('count') || url.searchParams.has('country');
+							const 每地区数量 = Math.min(5, Math.max(1, Number(url.searchParams.get('count')) || 1));
 							// The worker's own domain as entry keeps each node identical between refreshes
 							const 下个入口 = () => `${host}:443`;
 							// country=sg,jp: one node per Cloudflare exit found in each country
-							const 订阅国家 = 按出口订阅 ? (url.searchParams.get('country') || '').toLowerCase().split(',').map(s => s.trim()).filter(s => /^[a-z]{2}$/.test(s)) : [];
+							const 订阅国家 = (url.searchParams.get('country') || '').toLowerCase().split(',').map(s => s.trim()).filter(s => /^[a-z]{2}$/.test(s));
 							const 国家节点 = [];
 							if (订阅国家.length) {
 								const 数量 = Math.min(10, Math.max(1, Number(url.searchParams.get('count')) || 3));
@@ -445,36 +449,13 @@ const 主程序 = {
 								}
 								if (!国家节点.length) return new Response(`No Cloudflare exit found in ${未找到.join(', ')} yet; retry to keep searching. Seen so far: ${Object.keys(国家位置提示).join(', ').toUpperCase()}`, { status: 503, headers: { 'Content-Type': 'text/plain;charset=utf-8' } });
 							}
-							const 订阅节点列表 = 订阅国家.length ? 国家节点 : (按出口订阅 && 粘性订阅)
-								? 订阅地区.flatMap(地区 => {
-									const 出口列表 = [...new Set(出口地区表.get(地区).反代IP)].sort((a, b) => a < b ? -1 : a > b ? 1 : 0);
-									if (!出口列表.length) return [[下个入口(), 地区, 地区节点名(地区)]];
-									const 数量 = Math.min(粘性数量, 出口列表.length);
-									// Rendezvous-style hashing: each slot takes its highest-scored remaining exit,
-									// so most slots stay pinned when the pool changes (some may cascade)
-									const 哈希分 = (键) => { let h = 0x811c9dc5; for (let i = 0; i < 键.length; i++) { h ^= 键.charCodeAt(i); h = Math.imul(h, 0x01000193); } return h >>> 0; };
-									const 已选出口 = new Set();
-									return Array.from({ length: 数量 }, (_, i) => {
-										let 出口 = null, 最高分 = -1;
-										for (const 候选 of 出口列表) {
-											if (已选出口.has(候选)) continue;
-											const 分 = 哈希分(`${地区}-${i + 1}|${候选}`);
-											if (分 > 最高分) { 最高分 = 分; 出口 = 候选; }
-										}
-										已选出口.add(出口);
-										return [下个入口(), null, `${地区节点名(地区)}-${i + 1}`, `proxyip=${出口}`];
-									});
-								})
-								: 按出口订阅
-								? 订阅地区.flatMap(地区 => {
-									const 出口数 = 出口地区表.get(地区).代理.length || 出口地区表.get(地区).CF位置.length;
-									return 出口数
-										? Array.from({ length: 出口数 }, (_, i) => [下个入口(), `${地区}.${i + 1}`, `${地区节点名(地区)}-${i + 1}`])
-										: [[下个入口(), 地区, 地区节点名(地区)]];
-								})
+							if (按出口订阅 && !订阅国家.length && !订阅地区.length) return new Response(`No ${订阅池} pool regions available${订阅地区参数 ? ' for region=' + 订阅地区参数 : ''}; pool may be off or still loading, retry later.`, { status: 503, headers: { 'Content-Type': 'text/plain;charset=utf-8' } });
+							const 订阅节点列表 = 订阅国家.length ? 国家节点 : 按出口订阅
+								? 订阅地区.flatMap(地区 => Array.from({ length: 每地区数量 }, (_, i) =>
+									[下个入口(), null, `${地区节点名(地区)}-${i + 1}`, `pool=${订阅池}/mode=${订阅模式}/region=${地区}.${i + 1}`]))
 								: [
 									...(订阅地区参数 && 订阅地区.length ? [] : 完整优选IP.map(地址 => [地址, null, null])),
-									...订阅地区.flatMap(地区 => 完整优选IP.map(地址 => [地址, 地区, null])),
+									...订阅地区.flatMap(地区 => 完整优选IP.map(地址 => [地址, null, `${地区节点名(地区)} `, `pool=${订阅池}/mode=${订阅模式}/region=${地区}.1`])),
 								];
 							订阅内容 = (按出口订阅 ? '' : 其他节点LINK) + 订阅节点列表.map(([原始地址, 地区, 固定备注, 路径段]) => {
 								// 统一正则: 匹配 域名/IPv4/IPv6地址 + 可选端口 + 可选备注
@@ -502,9 +483,9 @@ const 主程序 = {
 								const 链式代理匹配 = 节点备注.match(/\$(socks5|http|https|turn|sstp):\/\/([^#\s]+)/i);
 								if (路径段) {
 									完整节点路径 = (`${config_JSON.PATH}/${路径段}`).replace(/\/\//g, '/') + (config_JSON.启用0RTT ? '?ed=2560' : '');
-									节点备注 = 固定备注;
+									节点备注 = 固定备注 ? (固定备注.endsWith(' ') ? 固定备注 + 节点备注 : 固定备注) : 节点备注;
 								} else if (地区) {
-									完整节点路径 = (`${config_JSON.PATH}/region=${地区}`).replace(/\/\//g, '/') + (config_JSON.启用0RTT ? '?ed=2560' : '');
+									完整节点路径 = (`${config_JSON.PATH}/pool=${订阅池}/mode=${订阅模式}/region=${地区}`).replace(/\/\//g, '/') + (config_JSON.启用0RTT ? '?ed=2560' : '');
 									节点备注 = 固定备注 || `${地区节点名(地区)} ` + (链式代理匹配 ? 节点备注.replace(链式代理匹配[0], '').trim() || 节点地址 : 节点备注);
 								} else if (链式代理匹配) {
 									try {
@@ -521,7 +502,7 @@ const 主程序 = {
 								}
 								if (isLoonOrSurge) 完整节点路径 = 完整节点路径.replace(/,/g, '%2C');
 
-								if (协议类型 === 'ss' && !作为优选订阅生成器) {
+								if (协议类型 === 'ss') {
 									if (!config_JSON.SS.TLS) {
 										const TLS端口 = [443, 2053, 2083, 2087, 2096, 8443];
 										const NOTLS端口 = [80, 2052, 2082, 2086, 2095, 8080];
@@ -531,18 +512,18 @@ const 主程序 = {
 									if (!isSubConverterRequest) 完整节点路径 = 完整节点路径 + ';mux=0';
 									return `${协议类型}://${btoa(config_JSON.SS.加密方式 + ':00000000-0000-4000-8000-000000000000')}@${节点地址}:${节点端口}?${'plu' + 'gin='}${'v' + '2'}${encodeURIComponent('ray' + '-plugin' + ';mode=websocket;host=example.com;path=' + (config_JSON.随机路径 ? 随机路径(完整节点路径) : 完整节点路径) + (config_JSON.SS.TLS ? ';tls' : '')) + ECHLINK参数 + TLS分片参数}#${encodeURIComponent(节点备注)}`;
 								} else {
-									const 传输路径参数值 = 获取传输路径参数值(config_JSON, 完整节点路径, 作为优选订阅生成器);
+									const 传输路径参数值 = 获取传输路径参数值(config_JSON, 完整节点路径);
 									return `${协议类型}://00000000-0000-4000-8000-000000000000@${节点地址}:${节点端口}?security=tls&type=${传输协议 + ECHLINK参数}&${域名字段名}=example.com&fp=${config_JSON.Fingerprint}&sni=example.com&${路径字段名}=${encodeURIComponent(传输路径参数值) + TLS分片参数}&encryption=none&alpn=${encodeURIComponent(config_JSON.ALPN)}#${encodeURIComponent(节点备注)}`;
 								}
 							}).filter(item => item !== null).join('\n');
 						} else { // 订阅转换
-							const 订阅转换URL = `${config_JSON.订阅转换配置.SUBAPI}/sub?target=${订阅类型}&url=${encodeURIComponent(url.protocol + '//' + url.host + '/sub?target=mixed&token=' + 今日订阅转换后端专属TOKEN + '&cnIspCode=' + 识别运营商(request) + (url.searchParams.get('region') ? `&region=${encodeURIComponent(url.searchParams.get('region'))}` : '') + (url.searchParams.has('sub') && url.searchParams.get('sub') != '' ? `&sub=${encodeURIComponent(url.searchParams.get('sub'))}` : '') + ['per_exit','country','count','ips','unique','sticky'].map(k => url.searchParams.has(k) ? `&${k}=${encodeURIComponent(url.searchParams.get(k))}` : '').join(''))}&config=${encodeURIComponent(config_JSON.订阅转换配置.SUBCONFIG)}&emoji=${config_JSON.订阅转换配置.SUBEMOJI}&list=${config_JSON.订阅转换配置.SUBLIST}&scv=${config_JSON.跳过证书验证}&xudp=${config_JSON.订阅转换配置.XUDP}&udp=${config_JSON.订阅转换配置.UDP}&tls13=${config_JSON.订阅转换配置.TLS13}&append_type=${config_JSON.订阅转换配置.APPEND_TYPE}&sort=${config_JSON.订阅转换配置.SORT}&expand=${config_JSON.订阅转换配置.EXPAND}`;
+							const 订阅转换URL = `${config_JSON.订阅转换配置.SUBAPI}/sub?target=${订阅类型}&url=${encodeURIComponent(url.protocol + '//' + url.host + '/sub?target=mixed&token=' + 今日订阅转换后端专属TOKEN + '&cnIspCode=' + 识别运营商(request) + (url.searchParams.get('region') ? `&region=${encodeURIComponent(url.searchParams.get('region'))}` : '') + (url.searchParams.has('sub') && url.searchParams.get('sub') != '' ? `&sub=${encodeURIComponent(url.searchParams.get('sub'))}` : '') + ['pool','mode','country','count','ips','unique'].map(k => url.searchParams.has(k) ? `&${k}=${encodeURIComponent(url.searchParams.get(k))}` : '').join(''))}&config=${encodeURIComponent(config_JSON.订阅转换配置.SUBCONFIG)}&emoji=${config_JSON.订阅转换配置.SUBEMOJI}&list=${config_JSON.订阅转换配置.SUBLIST}&scv=${config_JSON.跳过证书验证}&xudp=${config_JSON.订阅转换配置.XUDP}&udp=${config_JSON.订阅转换配置.UDP}&tls13=${config_JSON.订阅转换配置.TLS13}&append_type=${config_JSON.订阅转换配置.APPEND_TYPE}&sort=${config_JSON.订阅转换配置.SORT}&expand=${config_JSON.订阅转换配置.EXPAND}`;
 							try {
 								const response = await fetch(订阅转换URL, { headers: { 'User-Agent': 'Subconverter for ' + 订阅类型 + ' edge' + 'tunnel (https://github.com/' + 特征码字典[1] + '/edge' + 'tunnel) Uid/0x' + 本机标识头 + ' Version/' + EDT_版本号 } });
 								if (response.ok) {
 									订阅内容 = await response.text();
 									// 转换后补国旗: subconverter strips flag emoji from clash/sing-box names; restore flag + space + country, including group references
-									if (['1', 'true'].includes(url.searchParams.get('per_exit'))) { const 国家参数 = (url.searchParams.get('country') || '').toLowerCase().split(',').map(x => x.trim()).filter(x => /^[a-z]{2}$/.test(x)); const 地区参数 = url.searchParams.get('region'); const 补旗表 = new Map(); for (const c of (国家参数.length ? 国家参数 : [...出口地区表.keys()].filter(k => !地区参数 || 地区参数.toLowerCase().split(',').includes(k)))) { const 全名 = 地区节点名(c), 国家名 = 全名.split(' ')[1]; if (国家名 && /[^\x00-\x7F]/.test(国家名)) 补旗表.set(国家名, 全名); } if (补旗表.size) { const 模式 = [...补旗表.keys()].sort((a, b) => b.length - a.length).map(n => n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|'); 订阅内容 = 订阅内容.replace(new RegExp(模式, 'g'), (匹配, 偏移, 全文) => { const 旗 = 补旗表.get(匹配).split(' ')[0]; return 全文.slice(偏移 - 旗.length - 1, 偏移) === 旗 + ' ' ? 匹配 : 全文.slice(偏移 - 旗.length, 偏移) === 旗 ? ' ' + 匹配 : 补旗表.get(匹配); }); } } // flag = 2 regional indicators (4 code units), optional space
+									if (url.searchParams.has('pool') || url.searchParams.has('mode') || url.searchParams.has('count') || url.searchParams.has('country')) { const 国家参数 = (url.searchParams.get('country') || '').toLowerCase().split(',').map(x => x.trim()).filter(x => /^[a-z]{2}$/.test(x)); const 地区参数 = url.searchParams.get('region'); const 补旗表 = new Map(); for (const c of (国家参数.length ? 国家参数 : [...本请求地区表.keys()].filter(k => !地区参数 || 地区参数.toLowerCase().split(',').includes(k)))) { const 全名 = 地区节点名(c), 国家名 = 全名.split(' ')[1]; if (国家名 && /[^\x00-\x7F]/.test(国家名)) 补旗表.set(国家名, 全名); } if (补旗表.size) { const 模式 = [...补旗表.keys()].sort((a, b) => b.length - a.length).map(n => n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|'); 订阅内容 = 订阅内容.replace(new RegExp(模式, 'g'), (匹配, 偏移, 全文) => { const 旗 = 补旗表.get(匹配).split(' ')[0]; return 全文.slice(偏移 - 旗.length - 1, 偏移) === 旗 + ' ' ? 匹配 : 全文.slice(偏移 - 旗.length, 偏移) === 旗 ? ' ' + 匹配 : 补旗表.get(匹配); }); } } // flag = 2 regional indicators (4 code units), optional space
 									if (url.searchParams.has('surge') || ua.includes('surge')) 订阅内容 = Surge订阅配置文件热补丁(订阅内容, url.protocol + '//' + url.host + '/sub?token=' + 订阅TOKEN + '&surge', config_JSON);
 								} else return new Response('订阅转换后端异常：' + response.statusText, { status: response.status });
 							} catch (error) {
@@ -757,7 +738,7 @@ async function 转交CF出口(request, url, env) {
 		}
 	}
 	const 匹配 = /\/region=([a-z0-9_-]+)(?:\.(\d+))?/i.exec(url.pathname);
-	const 地区 = 匹配 && 出口地区表.get(匹配[1].toLowerCase());
+	const 地区 = 匹配 && 解析出口地区(env.REGIONS).get(匹配[1].toLowerCase());
 	if (!地区?.CF位置.length) return null;
 	const 序号 = Number(匹配[2]) - 1;
 	const 提示 = 地区.CF位置[序号 >= 0 && 序号 < 地区.CF位置.length ? 序号 : Math.floor(Math.random() * 地区.CF位置.length)];
@@ -766,7 +747,8 @@ async function 转交CF出口(request, url, env) {
 	const id = env.EXIT.idFromName(`${提示}:${Math.floor(Math.random() * 分片数)}`);
 	const 新URL = new URL(url);
 	// A Cloudflare-hosted target cannot be reached directly, so the region's ProxyIP (if any) rides along as the fallback
-	新URL.pathname = url.pathname.replace(匹配[0], 地区.反代IP.length ? '/proxyip=' + 地区.反代IP.join(',') : '') || '/';
+	新URL.pathname = (url.pathname.replace(匹配[0], 地区.反代IP.length ? '/proxyip=' + 地区.反代IP.join(',') : '')
+		.replace(/\/pool=(full|pure)(?=\/|$)/i, '').replace(/\/mode=(sticky|rotate)(?=\/|$)/i, '')) || '/';
 	const 转交请求 = new Request(新URL, request);
 	转交请求.headers.set('x-edt-cf-exit', 提示);
 	log(`[出口地区] ${匹配[1]} => Cloudflare ${提示}`);
@@ -2403,8 +2385,14 @@ async function SSAEAD解密(cryptoKey, nonceCounter, ciphertext) {
 	return new Uint8Array(pt);
 }
 
-const 出口失败记录 = new Map(), 出口冷却毫秒 = 60 * 1000, 出口握手超时毫秒 = 5000;
-const 出口键 = (出口) => `${出口.代理类型}://${出口.代理参数?.hostname}:${出口.代理参数?.port}`;
+const 出口失败记录 = new Map(), 出口握手超时毫秒 = 5000;
+// Dead-exit marks are keyed pool|region|exit and only count for the pool
+// version they were made under: a pool update (new version) clears them.
+const 出口键 = (出口) => `${出口.池 || 'full'}|${出口.地区代码 || ''}|${出口.代理类型}://${出口.代理参数?.hostname}:${出口.代理参数?.port}`;
+const 出口失活毫秒 = 30 * 60 * 1000;
+const 出口已失活 = (键, 池版本) => { const r = 出口失败记录.get(键); return !!r && r.池版本 === (池版本 || '') && Date.now() - r.at < 出口失活毫秒; };
+// Evict oldest marks first instead of clearing the whole map.
+const 标记出口失活 = (键, 池版本) => { 出口失败记录.delete(键); while (出口失败记录.size >= 5000) 出口失败记录.delete(出口失败记录.keys().next().value); 出口失败记录.set(键, { at: Date.now(), 池版本: 池版本 || '' }); };
 
 function 字符串哈希(文本) {
 	let h = 0x811c9dc5;
@@ -2412,15 +2400,15 @@ function 字符串哈希(文本) {
 	return h >>> 0;
 }
 
-// Rendezvous hashing per root domain, so adding or removing an exit only moves the sites that were on it.
-// EXIT_ROTATE draws a new order per connection instead; a pinned exit and the cooldown still come first.
-function 排序出口池(出口池, 目标域名, UUID, 首选出口 = null) {
-	const 根域名 = String(目标域名).includes('.') ? String(目标域名).split('.').slice(-2).join('.') : String(目标域名);
-	const 现在 = Date.now();
-	const 冷却中 = (出口) => 现在 - (出口失败记录.get(出口键(出口)) || 0) < 出口冷却毫秒;
+// mode=sticky: rendezvous hashing on the node seed, so a node keeps its exit
+// while it stays in the live pool and falls to the next live exit when it is
+// marked dead or leaves the pool. mode=rotate: a new random order per
+// connection. Dead-marked exits always sort last, in both modes.
+function 排序出口池(出口池, 选项 = {}) {
+	const 轮换 = 选项.模式 === 'rotate';
 	return 出口池
-		.map(出口 => ({ 出口, 首选: 出口 === 首选出口, 分数: 出口轮换 ? Math.random() : 字符串哈希(根域名 + UUID + 出口键(出口)), 冷却: 冷却中(出口) }))
-		.sort((a, b) => (a.冷却 - b.冷却) || (b.首选 - a.首选) || (b.分数 - a.分数))
+		.map(出口 => ({ 出口, 分数: 轮换 ? Math.random() : 字符串哈希(`${选项.池 || 'full'}|${选项.地区代码 || ''}|${选项.种子 || 1}|${出口键(出口)}`), 失活: 出口已失活(出口键(出口), 选项.池版本) }))
+		.sort((a, b) => (a.失活 - b.失活) || (b.分数 - a.分数))
 		.map(x => x.出口);
 }
 
@@ -2431,7 +2419,7 @@ async function forwardataTCP(host, portNum, rawData, ws, respHeader, remoteConnW
 	const ctx代理参数 = 反代上下文.代理参数 || {};
 	const ctx反代兜底 = 反代上下文.反代兜底 !== undefined ? 反代上下文.反代兜底 : true;
 	let 反代数组索引 = 0, 出口池索引 = 0;
-	const 出口池 = Array.isArray(反代上下文.出口池) && 反代上下文.出口池.length > 1 ? 排序出口池(反代上下文.出口池, host, yourUUID, 反代上下文.首选出口) : null;
+	const 出口池 = Array.isArray(反代上下文.出口池) && 反代上下文.出口池.length ? 排序出口池(反代上下文.出口池, 反代上下文) : null;
 	log(`[TCP转发] 目标: ${host}:${portNum} | 反代IP: ${ctx反代IP} | 反代兜底: ${ctx反代兜底 ? '是' : '否'} | 反代类型: ${ctx代理类型 || 'proxyip'} | 全局: ${ctx代理全局 ? '是' : '否'}`);
 	const 连接超时毫秒 = 1000;
 	let 已通过代理发送首包 = false;
@@ -2574,7 +2562,7 @@ async function forwardataTCP(host, portNum, rawData, ws, respHeader, remoteConnW
 		}
 	}
 
-	async function connectProxyIP(address, port, data = null, 所有反代数组 = null, 启用反代失败兜底 = true) {
+	async function connectProxyIP(address, port, data = null, 所有反代数组 = null, 启用反代失败兜底 = true, 标记选项 = null) {
 		if (所有反代数组 && 所有反代数组.length > 0) {
 			const 实际并发数 = Math.max(1, Math.floor(Number(反代并发拨号数) || 1));
 			for (let i = 0; i < 所有反代数组.length; i += 实际并发数) {
@@ -2593,15 +2581,17 @@ async function forwardataTCP(host, portNum, rawData, ws, respHeader, remoteConnW
 					await 写入首包(socket, data);
 					log(`[反代连接] 成功连接到: ${candidate.hostname}:${candidate.port} (索引: ${candidate.index})`);
 					反代数组索引 = candidate.index;
+					if (标记选项) 出口失败记录.delete(`${标记选项.池 || 'full'}|${标记选项.地区代码 || ''}|${candidate.hostname}:${candidate.port}`);
 					return socket;
 				} catch (err) {
 					try { socket?.close?.() } catch (e) { }
+					if (标记选项 && 候选列表.length === 1) for (const 候选 of 候选列表) 标记出口失活(`${标记选项.池 || 'full'}|${标记选项.地区代码 || ''}|${候选.hostname}:${候选.port}`, 标记选项.池版本);
 					log(`[反代连接] 本批连接失败: ${err.message || err}`);
 				}
 			}
 		}
 
-		if (启用反代失败兜底) return connectDirect(address, port, data, false);
+		if (启用反代失败兜底) { log('[反代连接] 所有反代出口失败，走直连兜底（出口地区不保证）'); return connectDirect(address, port, data, false); }
 		else {
 			throw new Error('[反代连接] 所有反代连接失败，且未启用反代兜底，连接终止。');
 		}
@@ -2629,8 +2619,8 @@ async function forwardataTCP(host, portNum, rawData, ws, respHeader, remoteConnW
 			socket = await sstpConnect(参数, host, portNum, TCP连接);
 		} else {
 			log(`[反代连接] 代理到: ${host}:${portNum}`);
-			const 所有反代数组 = await 解析地址端口(出口.反代IP || '', host, yourUUID);
-			return connectProxyIP(`${特征码字典[0]}.tp1.${特征码字典[2]}.xyz`, 1, 首包数据, 所有反代数组, 出口.反代兜底 !== undefined ? 出口.反代兜底 : true);
+			const 所有反代数组 = await 解析地址端口(出口.反代IP || '', host, yourUUID, 出口);
+			return connectProxyIP(`${特征码字典[0]}.tp1.${特征码字典[2]}.xyz`, 1, 首包数据, 所有反代数组, 出口.反代兜底 !== undefined ? 出口.反代兜底 : true, 出口);
 		}
 		if (有效数据长度(首包数据) > 0) {
 			const writer = socket.writable.getWriter();
@@ -2656,7 +2646,7 @@ async function forwardataTCP(host, portNum, rawData, ws, respHeader, remoteConnW
 				return socket;
 			} catch (err) {
 				尝试.then(s => { try { s?.close?.() } catch (e) { } }).catch(() => { });
-				出口失败记录.set(出口键(出口), Date.now());
+				标记出口失活(出口键(出口), 出口.池版本);
 				log(`[出口池] ${出口键(出口)} 失败: ${err?.message || err}`);
 				最后错误 = err;
 			}
@@ -5097,8 +5087,8 @@ function 获取传输协议配置(配置 = {}) {
 	};
 }
 
-function 获取传输路径参数值(配置 = {}, 节点路径 = '/', 作为优选订阅生成器 = false) {
-	const 路径值 = 作为优选订阅生成器 ? '/' : (配置.随机路径 ? 随机路径(节点路径) : 节点路径);
+function 获取传输路径参数值(配置 = {}, 节点路径 = '/') {
+	const 路径值 = 配置.随机路径 ? 随机路径(节点路径) : 节点路径;
 	if (配置.传输协议 !== 'grpc') return 路径值;
 	return 路径值.split('?')[0] || '/';
 }
@@ -6515,34 +6505,48 @@ function 解析出口地区(内容) {
 	return 表;
 }
 
-async function 反代参数获取(url, uuid, 默认反代IP = '', 默认反代兜底 = true) {
-	// "/region=jp" uses the whole pool; "/region=jp.3" prefers exit 3 and falls back to the rest
-	const 地区匹配 = /\/region=([a-z0-9_-]+)(?:\.(\d+))?/i.exec(url.pathname);
+async function 反代参数获取(url, uuid, 默认反代IP = '', 默认反代兜底 = true, 池选项 = {}) {
+	// Node paths encode the subscription choices: /pool=full|pure/mode=sticky|rotate/region=hk.2
+	// (region seed 2). The wrapper has already injected that pool as REGIONS.
+	const 池匹配 = [...url.pathname.matchAll(/\/pool=(full|pure)(?=\/|$)/gi)].pop();
+	const 模式匹配 = [...url.pathname.matchAll(/\/mode=(sticky|rotate)(?=\/|$)/gi)].pop();
+	const 选项 = {
+		池: 池匹配 ? 池匹配[1].toLowerCase() : (池选项.池 || 'full'),
+		模式: 模式匹配 ? 模式匹配[1].toLowerCase() : (池选项.模式 || 'sticky'),
+		地区代码: 池选项.地区代码 || '',
+		种子: 池选项.种子 || 1,
+		池版本: 池选项.池版本 || '',
+	};
+	const 地区匹配 = [...url.pathname.matchAll(/\/region=([a-z0-9_-]+)(?:\.(\d+))?/gi)].pop();
 	if (地区匹配) {
-		const 地区 = 出口地区表.get(地区匹配[1].toLowerCase());
+		选项.地区代码 = 地区匹配[1].toLowerCase();
+		选项.种子 = Math.max(1, Number(地区匹配[2]) || 1);
+		const 地区 = (池选项.地区表 || 出口地区表).get(选项.地区代码);
 		const 换路径 = (段) => {
 			const 新URL = new URL(url);
-			新URL.pathname = url.pathname.replace(地区匹配[0], 段 ? '/' + 段 : '');
+			新URL.pathname = (url.pathname.replace(地区匹配[0], 段 ? '/' + 段 : '')
+				.replace(/\/pool=(full|pure)(?=\/|$)/i, '').replace(/\/mode=(sticky|rotate)(?=\/|$)/i, '')) || '/';
 			return 新URL;
 		};
 		if (地区?.代理.length) {
-			const 出口池 = (await Promise.all(地区.代理.map(段 => 反代参数获取(换路径(段), uuid, 默认反代IP, 默认反代兜底)))).filter(c => c.代理类型);
-			log(`[出口地区] ${地区匹配[1]} => 代理池 ${出口池.length} 个`);
-			const 首选 = 地区匹配[2] ? 出口池[Number(地区匹配[2]) - 1] : null;
-			if (出口池.length) return { ...(首选 || 出口池[0]), 代理全局: true, 出口池, 首选出口: 首选 };
+			const 出口池 = (await Promise.all(地区.代理.map(段 => 反代参数获取(换路径(段), uuid, 默认反代IP, 默认反代兜底, 选项)))).filter(c => c.代理类型);
+			log(`[出口地区] pool=${选项.池} mode=${选项.模式} ${选项.地区代码}.${选项.种子} => 代理池 ${出口池.length} 个`);
+			if (出口池.length) return { ...出口池[0], ...选项, 代理全局: true, 出口池 };
 		}
 		if (地区?.反代IP.length) {
-			log(`[出口地区] ${地区匹配[1]} => 反代IP ${地区.反代IP.join(',')}`);
-			return 反代参数获取(换路径('proxyip=' + 地区.反代IP.join(',')), uuid, 默认反代IP, 默认反代兜底);
+			log(`[出口地区] pool=${选项.池} mode=${选项.模式} ${选项.地区代码}.${选项.种子} => 反代IP ${地区.反代IP.length} 个`);
+			const 上下文 = await 反代参数获取(换路径('proxyip=' + 地区.反代IP.join(',')), uuid, 默认反代IP, 默认反代兜底, 选项);
+			return { ...上下文, ...选项 };
 		}
-		log(`[出口地区] ${地区匹配[1]} 未配置，使用默认出口`);
-		return 反代参数获取(换路径(''), uuid, 默认反代IP, 默认反代兜底);
+		log(`[出口地区] pool=${选项.池} ${选项.地区代码} 未配置，使用默认出口`);
+		const 上下文 = await 反代参数获取(换路径(''), uuid, 默认反代IP, 默认反代兜底, 选项);
+		return { ...上下文, ...选项 };
 	}
 	const { searchParams } = url;
 	const pathname = decodeURIComponent(url.pathname);
 	const pathLower = pathname.toLowerCase();
 	let 反代IP = 默认反代IP, 启用SOCKS5反代 = null, 启用SOCKS5全局反代 = false, 我的SOCKS5账号 = '', parsedSocks5Address = {}, 启用反代兜底 = 默认反代兜底;
-	const 反代上下文 = { 木马反代地址: null, 反代IP, 代理类型: null, 代理账号: '', 代理全局: false, 代理参数: {}, 反代兜底: 启用反代兜底 };
+	const 反代上下文 = { 木马反代地址: null, 反代IP, 代理类型: null, 代理账号: '', 代理全局: false, 代理参数: {}, 反代兜底: 启用反代兜底, ...选项 };
 	const 保存快照 = () => {
 		反代上下文.反代IP = 反代IP;
 		反代上下文.代理类型 = 启用SOCKS5反代;
@@ -6803,7 +6807,7 @@ function sha224(s) {
 	return hex;
 }
 
-async function 解析地址端口(proxyIP, 目标域名 = 'dash.cloudflare.com', UUID = '00000000-0000-4000-8000-000000000000') {
+async function 解析地址端口(proxyIP, 目标域名 = 'dash.cloudflare.com', UUID = '00000000-0000-4000-8000-000000000000', 选项 = {}) {
 	proxyIP = proxyIP.toLowerCase();
 	function 解析地址端口字符串(str) {
 		let 地址 = str, 端口 = 443;
@@ -6877,13 +6881,15 @@ async function 解析地址端口(proxyIP, 目标域名 = 'dash.cloudflare.com',
 			所有反代数组.push([地址, 端口]);
 		}
 	}
-	const 排序后数组 = 所有反代数组.sort((a, b) => a[0].localeCompare(b[0]));
-	const 目标根域名 = 目标域名.includes('.') ? 目标域名.split('.').slice(-2).join('.') : 目标域名;
-	let 随机种子 = [...(目标根域名 + UUID)].reduce((a, c) => a + c.charCodeAt(0), 0);
-	log(`[反代解析] ${出口轮换 ? '每次连接轮换' : `随机种子: ${随机种子}`}\n目标站点: ${目标根域名}`)
-	const 洗牌后 = 出口轮换
-		? 排序后数组.map(项 => ({ 项, 分数: Math.random() })).sort((a, b) => a.分数 - b.分数).map(x => x.项)
-		: [...排序后数组].sort(() => (随机种子 = (随机种子 * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff - 0.5);
+	const 去重数组 = [...new Map(所有反代数组.map(项 => [`${项[0]}:${项[1]}`, 项])).values()];
+	const 轮换 = 选项.模式 === 'rotate';
+	log(`[反代解析] pool=${选项.池 || 'full'} region=${选项.地区代码 || '-'} mode=${轮换 ? 'rotate' : 'sticky'} seed=${选项.种子 || 1} 目标站点: ${目标域名}`);
+	// Sticky rendezvous-scores each exit by node seed; dead-marked exits go last
+	// so the retry list (first 8) is live exits first, in both modes.
+	const 洗牌后 = 去重数组
+		.map(项 => ({ 项, 分数: 轮换 ? Math.random() : 字符串哈希(`${选项.池 || 'full'}|${选项.地区代码 || ''}|${选项.种子 || 1}|${项[0]}:${项[1]}`), 失活: 出口已失活(`${选项.池 || 'full'}|${选项.地区代码 || ''}|${项[0]}:${项[1]}`, 选项.池版本) }))
+		.sort((a, b) => (a.失活 - b.失活) || (b.分数 - a.分数))
+		.map(x => x.项);
 	const 解析结果 = 洗牌后.slice(0, 8);
 	log(`[反代解析] 解析完成 总数: ${解析结果.length}个\n${解析结果.map(([ip, port], index) => `${index + 1}. ${ip}:${port}`).join('\n')}`);
 	return 解析结果;
@@ -34379,14 +34385,19 @@ Chapter 36
 
 // ---- custom: ProxyIP / CF优选IP 池运行时拉取（公开 fork 版）----
 // 默认拉 EDT-ONE 公开池；可用 env 覆盖为自己的池子：
-//   PROXYIP_URL: ProxyIP 出口池，格式每行 地区代码|IP:端口（IPv6 需方括号）
+//   PROXYIP_URL: 全量 ProxyIP 出口池（订阅 pool=full），格式每行 地区代码|IP:端口（IPv6 需方括号）
+//   PURE_PROXYIP_URL: 纯净 ProxyIP 出口池（订阅 pool=pure），格式同上
 //   BESTIP_URL : CF 优选入口池，格式每行 IP:端口#备注（面板手动保存的 ADD.txt 优先）
 // 设为 "off" 可关闭对应池子的自动拉取。
 // 注意：默认池是第三方仓库内容，部署即信任该仓库维护者；不信任请设 off 或换自己的池。
 const __pool_defaults={
   PROXYIP_URL:'https://raw.githubusercontent.com/grass3389/EDT-ONE/main/proxyip/proxyip.txt',
+  PURE_PROXYIP_URL:'https://raw.githubusercontent.com/grass3389/EDT-ONE/main/proxyip/pure.txt',
   BESTIP_URL:'https://raw.githubusercontent.com/grass3389/EDT-ONE/main/Cloudflare/bestip.txt'
 };
+// Pool version = content hash; dead-exit marks made under an old version stop
+// counting as soon as the pool text changes.
+const __pool_version=text=>{let h1=0x811c9dc5,h2=0x01000193;const t=String(text||'');for(let i=0;i<t.length;i++){const c=t.charCodeAt(i);h1=Math.imul(h1^c,0x01000193);h2=Math.imul(h2^(c+i),0x85ebca6b);}return (h1>>>0).toString(36)+(h2>>>0).toString(36)+':'+t.length;};
 const __pool_cache={}; // url -> {text, at, failAt, promise}
 const __pool_ttl=3600000, __pool_neg_ttl=120000;
 const __pool_port=p=>{const n=Number(p);return n>=1&&n<=65535?n:null;};
@@ -34454,17 +34465,23 @@ async function __add_manual(env){
 }
 export default {
   async fetch(request,env,ctx){
-    let pathname='/';
-    try{pathname=new URL(request.url).pathname;}catch(e){}
+    let pathname='/',search='';
+    try{const u=new URL(request.url);pathname=u.pathname;search=u.search;}catch(e){}
     const lower=pathname.toLowerCase();
     const isSub=lower==='/sub';
-    // Pools are only needed to build subscriptions and to resolve /region= exits;
+    // Which pool this request asked for: /sub?pool=pure, or a node path
+    // /pool=pure/mode=.../region=hk.2. Default is the full pool.
+    const poolParam=isSub?new URLSearchParams(search).get('pool'):null;
+    const poolPath=[...pathname.matchAll(/\/pool=(full|pure)(?=\/|$)/gi)].pop();
+    const pool=((poolParam||(poolPath&&poolPath[1])||'full').toLowerCase()==='pure')?'pure':'full';
+    // Pools are only needed to build subscriptions and to resolve region exits;
     // proxy traffic (WS/gRPC/proxyip=) and panel pages pass through untouched.
     const needRegions=isSub||/\/region=[a-z0-9_-]+/i.test(pathname);
     const isAddSave=lower==='/admin/add.txt';
     if(!needRegions&&!isAddSave)return __edt_main.fetch(request,env,ctx);
+    const poolKey=pool==='pure'?'PURE_PROXYIP_URL':'PROXYIP_URL';
     const [regions,bestip]=await Promise.all([
-      needRegions?__pool_get(env,'PROXYIP_URL',__pool_norm_proxyip,ctx):null,
+      needRegions?__pool_get(env,poolKey,__pool_norm_proxyip,ctx):null,
       isSub?__pool_get(env,'BESTIP_URL',__pool_norm_bestip,ctx):null
     ]);
     // 面板手动保存的优选（KV ADD.txt）优先：有则不注入 bestip。
@@ -34472,9 +34489,16 @@ export default {
     // 不会把默认池误存成手动优选而冻结。
     const manual=isSub?await __add_manual(env):null;
     const injectBestip=!!bestip&&manual===null;
-    if(!regions&&!injectBestip&&!isAddSave&&!manual)return __edt_main.fetch(request,env,ctx);
+    // Pure pool off/unavailable must not silently fall back to the full pool:
+    // inject an empty region table so pure subscriptions have no region nodes.
+    const injectRegions=needRegions&&(regions||pool==='pure');
+    const regionsText=regions||'';
+    const poolVersion=__pool_version(regions||env.REGIONS||'');
+    if(!injectRegions&&!injectBestip&&!isAddSave&&!manual)return __edt_main.fetch(request,env,ctx);
     const wrapped=new Proxy(env,{get(t,p){
-      if(p==='REGIONS'&&regions)return regions;
+      if(p==='REGIONS'&&injectRegions)return regionsText;
+      if(p==='__EDT_POOL')return pool;
+      if(p==='__EDT_POOL_VERSION')return poolVersion;
       if(p==='KV'){
         const kv=Reflect.get(t,p,t);
         if(kv&&typeof kv.get==='function')return new Proxy(kv,{get(kt,kp){

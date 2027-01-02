@@ -14,11 +14,11 @@ A fork of [cmliu/edgetunnel](https://github.com/cmliu/edgetunnel) that adds choo
 | | Upstream | This fork |
 | :--- | :--- | :--- |
 | Exit choice | One global `PROXYIP` / SOCKS5 per path | Named regions via [`REGIONS`](#-exit-regions), selected per node with `/region=jp` |
-| Exit pools | Single proxy | Several exits per region, sticky per site (or random per connection with `EXIT_ROTATE=1`), 5 s failover, 60 s cooldown on a failed exit |
+| Exit pools | Single proxy | Full (`pool=full`) and pure (`pool=pure`) exit pools per region; `mode=sticky` seeds each node into the live pool, `mode=rotate` draws a random live exit per connection; failed exits are retried past and marked dead until the pool updates |
 | Cloudflare exits by location | ❌ | `do=<hint>` runs the tunnel in a Durable Object placed in that area |
-| Cloudflare exits by country | ❌ | `/sub?...&per_exit=1&country=sg` finds and remembers exits in that country, no config needed |
+| Cloudflare exits by country | ❌ | `/sub?...&country=sg` finds and remembers exits in that country, no config needed |
 | One IP per node | ❌ | `&unique=1` keeps only exits with distinct IPs, and node names show each exit's IP |
-| Stable per-exit nodes | ❌ | `per_exit=1` gives fixed node names (`JP-1`, `SG-2`, ...) that survive refreshes |
+| Stable nodes | ❌ | `pool`/`region`/`count`/`mode` give fixed node names (`JP-1`, `SG-2`, ...) that survive refreshes |
 | Update check in the admin page | Compares with upstream | Update checks and downloads are redirected to this fork's `main` (`grass3389/edgetunnel`) |
 | Releases | Download the repo zip | [GitHub releases](https://github.com/grass3389/edgetunnel/releases/latest) with `_worker.js`, a Pages zip and `wrangler.toml` |
 | Deploy | Workers / Pages | Wrangler `--no-bundle` for full features (adds the `EXIT` Durable Object); Workers / Pages still work without `do=` and `country=` |
@@ -33,7 +33,7 @@ Without `REGIONS` or the new subscription parameters, the worker behaves the sam
 | :--- | :--- |
 | ProxyIP 池运行时拉取 | Worker 启动时自动拉取 ProxyIP 出口池注入 `REGIONS` |
 | CF 优选IP 运行时拉取 | 自动拉取 CF 优选入口池作为优选IP |
-| sticky 固定出口 + 中文名 | `sticky=1&count=2` 每地区生成固定出口节点；节点名为「国旗 + 中文名-序号」，订阅转换后自动补回国旗 |
+| 双池订阅参数 + 中文名 | `pool=full/pure`、`region=hk`、`count=2`、`mode=sticky/rotate`；节点名为「国旗 + 中文名-序号」，订阅转换后自动补回国旗 |
 
 ### 前置条件
 
@@ -45,7 +45,7 @@ Without `REGIONS` or the new subscription parameters, the worker behaves the sam
 ### 部署步骤
 
 1. Fork 本仓库；或直接下载 Release 的 `_worker.js` 与 `wrangler.toml` 到同一目录。
-2. Cloudflare 建 Worker：推荐 Wrangler 部署（带 `EXIT` Durable Object，`do=`/`country=` 功能完整）；也可以在 Workers 后台粘贴 `_worker.js` 部署（无 DO 时地区池/sticky 照常可用，但 `do=`/`country=` 不可用）。也可以部署到 Pages（见下文「Pages 部署」）：用 Release 的 `edgetunnel-pages.zip` 上传、`node scripts/deploy-pages.mjs`，或 Pages 连接 GitHub 仓库；Pages 无 Durable Object，`do=`/`country=` 不可用，其余功能照常。
+2. Cloudflare 建 Worker：推荐 Wrangler 部署（带 `EXIT` Durable Object，`do=`/`country=` 功能完整）；也可以在 Workers 后台粘贴 `_worker.js` 部署（无 DO 时地区池照常可用，但 `do=`/`country=` 不可用）。也可以部署到 Pages（见下文「Pages 部署」）：用 Release 的 `edgetunnel-pages.zip` 上传、`node scripts/deploy-pages.mjs`，或 Pages 连接 GitHub 仓库；Pages 无 Durable Object，`do=`/`country=` 不可用，其余功能照常。
    ```sh
    git clone https://github.com/<你的账号>/edgetunnel.git
    cd edgetunnel
@@ -62,8 +62,7 @@ Without `REGIONS` or the new subscription parameters, the worker behaves the sam
    - `UUID` 可选，固定节点 UUID（必须 UUIDv4 格式）；不设则由 `ADMIN`+`KEY` 派生，改 `ADMIN` 或 `KEY` 会连带改 UUID 和订阅 token，旧订阅链接随之失效，需重新复制。
    - `HOST` 可选，节点里写的主机名（多个用逗号/换行分隔，第一个为主）；不设用访问域名。多域名指向同一 Worker、或想让订阅里的域名与面板域名不同时用。
    - `PATH` 可选，节点路径前缀（不带斜杠也行）；不设为 `/`。改了之后旧节点路径失效，需刷新订阅。
-   - `EXIT_ROTATE=1` 可选，出口每连接随机轮换（默认关，同一站点固定出口；`sticky` 固定出口节点与 `country=` 节点不受影响）。
-   - `PROXYIP_URL` / `BESTIP_URL` 可选，见下文池子来源。
+   - `PROXYIP_URL` / `PURE_PROXYIP_URL` / `BESTIP_URL` 可选，见下文池子来源。
    - 其余上游变量（`KEY`、`PROXYIP`、`REGIONS`、`GO2SOCKS5` 等）见下文「环境变量说明」全表。
 5. 绑自定义域名（Settings → Domains & Routes → Add → Custom domain），打开 `https://你的域名/admin` 用 `ADMIN` 登录面板，在订阅页复制订阅链接，再按「订阅参数」一节追加参数导入客户端。
 6. 验证：面板能登录、订阅链接能拉到节点、客户端导入后节点能连通且出口地区符合预期，三步都过才算部署完成。
@@ -71,21 +70,22 @@ Without `REGIONS` or the new subscription parameters, the worker behaves the sam
 | 绑定 | 绑定名 | 缺失时的影响 |
 | :--- | :--- | :--- |
 | KV namespace | `KV`（名字写错等于没绑） | 面板配置/日志/手动优选（ADD.txt）无法持久化，`country=` 找到的出口无法缓存；代理与默认双池仍可运行 |
-| Durable Object | `EXIT`（class 同名，含 migration） | `do=` 地区与 `country=` 国家出口不可用；ProxyIP 地区池、`sticky`、普通节点不受影响 |
+| Durable Object | `EXIT`（class 同名，含 migration） | `do=` 地区与 `country=` 国家出口不可用；ProxyIP 地区池、普通节点不受影响 |
 
 > ⚠️ 部署报 Error 1101 时：确认用了 `--no-bundle`，并换一个 Worker 名重新部署（同名重部署可能仍报 1101）；域名里避免 edt/proxy 字样。更多问题见文末故障排查。
 
 ### 更新
 
-面板里的「检查更新/一键更新」已改指向本仓库 `grass3389/edgetunnel` 的 `main` 分支（检查、下载、更新日志都走本仓库），可以直接用，更新后双池拉取与 `sticky` 不会丢。也可以拉取 `main` 最新代码后重新 `npx wrangler deploy --no-bundle`（Worker）或重新上传 Pages zip / 跑 `node scripts/deploy-pages.mjs`（Pages），变量与 KV 数据保留。注意面板一键更新只换代码、不动绑定；若当初是 Wrangler 部署带 `EXIT` Durable Object，更新后绑定仍在。
+面板里的「检查更新/一键更新」已改指向本仓库 `grass3389/edgetunnel` 的 `main` 分支（检查、下载、更新日志都走本仓库），可以直接用，更新后双池拉取不会丢。也可以拉取 `main` 最新代码后重新 `npx wrangler deploy --no-bundle`（Worker）或重新上传 Pages zip / 跑 `node scripts/deploy-pages.mjs`（Pages），变量与 KV 数据保留。注意面板一键更新只换代码、不动绑定；若当初是 Wrangler 部署带 `EXIT` Durable Object，更新后绑定仍在。
 
 ### 池子来源与自定义
 
-> ⚠️ **信任提示**：默认池子是第三方公开仓库（EDT-ONE）的内容，Worker 会定期拉取并用它决定出口（ProxyIP 池）和入口（优选IP 池）。部署即信任该仓库维护者及其账号安全；池内容被更改会直接影响你的节点。出口运营者能看到你连接的目标站与未加密内容（TLS 加密内容本身看不到，但目标域名/IP 可见），所以默认池只适合一般用途；介意的话把 `PROXYIP_URL` / `BESTIP_URL` 设为 `off`，或换成你自己维护的池子地址。订阅链接里的 token 等同于节点凭据，不要公开分享。
+> ⚠️ **信任提示**：默认池子是第三方公开仓库（EDT-ONE）的内容，Worker 会定期拉取并用它决定出口（ProxyIP 池）和入口（优选IP 池）。部署即信任该仓库维护者及其账号安全；池内容被更改会直接影响你的节点。出口运营者能看到你连接的目标站与未加密内容（TLS 加密内容本身看不到，但目标域名/IP 可见），所以默认池只适合一般用途；介意的话把 `PROXYIP_URL` / `PURE_PROXYIP_URL` / `BESTIP_URL` 设为 `off`，或换成你自己维护的池子地址。订阅链接里的 token 等同于节点凭据，不要公开分享。
 
 默认池子来自 EDT-ONE 公开仓库，fork 部署后开箱即用，无需任何配置：
 
-- ProxyIP 出口池：`https://raw.githubusercontent.com/grass3389/EDT-ONE/main/proxyip/proxyip.txt`（格式每行 `地区代码|IP:端口`）
+- 全量 ProxyIP 出口池（`pool=full`）：`https://raw.githubusercontent.com/grass3389/EDT-ONE/main/proxyip/proxyip.txt`（格式每行 `地区代码|IP:端口`）
+- 纯净 ProxyIP 出口池（`pool=pure`，纯净度 90 口径）：`https://raw.githubusercontent.com/grass3389/EDT-ONE/main/proxyip/pure.txt`（格式同上；纯净池在全量池验活入池后筛选，地区较少，某地区出口全失效时该地区节点自动消失）
 - CF 优选入口池：`https://raw.githubusercontent.com/grass3389/EDT-ONE/main/Cloudflare/bestip.txt`（格式每行 `IP:端口#备注`）
 
 池文件格式（每行一条，空行和不合规行会被自动丢弃；**有效行至少 50 行**整池才生效，不足或拉取失败时回退到 env `REGIONS`/面板优选，有旧池时先用旧池）：
@@ -104,7 +104,8 @@ sg|[2001:db8::1]:443
 
 | 变量 | 说明 |
 | :--- | :--- |
-| `PROXYIP_URL` | 自定义 ProxyIP 池地址；设为 `off` 关闭自动拉取，改用 env `REGIONS` |
+| `PROXYIP_URL` | 自定义全量 ProxyIP 池地址（`pool=full`）；设为 `off` 关闭自动拉取，改用 env `REGIONS` |
+| `PURE_PROXYIP_URL` | 自定义纯净 ProxyIP 池地址（`pool=pure`）；设为 `off` 关闭纯净订阅（不会回退全量池，纯净订阅无地区节点） |
 | `BESTIP_URL` | 自定义 CF 优选IP 池地址，默认接入 EDT-ONE 公开池；设为 `off` 关闭自动拉取。不想用默认优选时，可自行在面板手动替换优选（ADD.txt），手动保存的优选优先于此池 |
 
 池子在内存缓存 1 小时、边缘缓存 30 分钟，池子仓库更新后最多 1 小时自动生效。拉取失败退避 2 分钟再试，期间有旧池用旧池、无旧池回退 env 配置兜底，不影响代理流量。面板里看到的优选（ADD.txt）永远是你手动保存的值；没手动保存时订阅自动用默认优选池，在面板点保存不会把默认池冻结成手动值；手动优选存空即恢复使用默认池。面板保存后其他节点最多 10 秒内同步生效。
@@ -117,14 +118,18 @@ sg|[2001:db8::1]:443
 | :--- | :--- |
 | （无） | 普通订阅：优选入口节点 + 每地区一份带地区路径的节点 |
 | `region=jp,sg` | 只输出指定地区（逗号分隔、大小写不敏感），普通节点不再输出。地区排序固定为香港、新加坡、日本、韩国、台湾、美国优先，其余按地区代码字母序。写了不存在的地区代码会被忽略；全部写错时等同没写，返回普通订阅 |
-| `per_exit=1` | 固定节点名版：ProxyIP 池地区每地区 1 个节点（路径 `/region=xx`，出口在池内按站点固定、或开 `EXIT_ROTATE` 时每连接轮换）；`REGIONS` 里配了多个代理出口的地区则每出口 1 个节点（`/region=xx.N`）。节点名固定，刷新不变，适合按名固定节点的客户端；此模式不带优选入口节点，入口用 Worker 域名 |
-| `per_exit=1&sticky=1&count=2` | 每地区 `count` 个固定出口节点（count 1-5，默认 2，超出自动截断到 5，地区出口不足时按实际出口数出节点），出口写死在节点路径里。`sticky` 必须和 `per_exit=1` 一起用，单独用无效；只对 ProxyIP 出口有效，纯代理/`do=` 地区回退为每地区 1 个节点。出口按哈希固定：池子增删 IP 时绝大多数节点出口不变，被删的出口必然换新，少数节点可能连带调整 |
-| `per_exit=1&country=sg` | CF 国家出口（上游功能，需同时 `per_exit=1` 与 `EXIT` 绑定；无可用出口时返回 503）。可多国 `country=sg,jp`，`count` 为每国节点数（1-10，默认 3），`ips=2` 为每节点背后的出口数（1-5，故障自动切换），`unique=1` 只保留不同 IP 的出口。此模式优先于 `sticky`/`region`，两者同写时以 `country` 为准 |
+| `pool=full` / `pool=pure` | 指定出口池：`full` 全量池、`pure` 纯净池（纯净度 90 口径，地区较少）。同一 Worker 同时提供两份订阅，区别只在池子 |
+| `region=hk,kr` | 只输出指定地区，可多地区 |
+| `count=2` | 每地区节点数（1-5，默认 1） |
+| `mode=sticky` | 粘性出口：节点种子在当前活池里选 IP，连接失败自动重试其他活 IP，失活 IP 标记避免再选，池更新后或 30 分钟后标记失效。出口不写死在节点里 |
+| `mode=rotate` | 轮换出口：每次新连接随机选活 IP，连接失败同样自动重试并标记失活 |
+| `country=sg` | CF 国家出口（优先于 `pool`/`region`，同写时以 `country` 为准；需 `EXIT` 绑定；无可用出口时返回 503）。可多国 `country=sg,jp`，`count` 为每国节点数（1-10，默认 3），`ips=2` 为每节点背后的出口数（1-5，故障自动切换），`unique=1` 只保留不同 IP 的出口 |
 
-示例：`https://你的域名/sub?token=<token>&per_exit=1&sticky=1&count=2`
-只想要日新两地固定出口：`https://你的域名/sub?token=<token>&region=jp,sg&per_exit=1&sticky=1&count=2`
+示例：全量池每地区 2 节点粘性 `https://你的域名/sub?token=<token>&pool=full&count=2&mode=sticky`
+只要香港纯净 2 节点粘性：`https://你的域名/sub?token=<token>&pool=pure&region=hk&count=2&mode=sticky`
+纯净轮换：把 `mode=sticky` 换成 `mode=rotate`。
 
-注意 `count` 在两种模式下含义不同：`sticky` 时是每地区固定出口数（默认 2、上限 5），`country` 时是每国节点数（默认 3、上限 10）。订阅转换（Clash/sing-box 等）会透传 `region`/`per_exit`/`sticky`/`count`/`country`/`ips`/`unique` 参数，转换后节点名自动补回国旗。
+节点路径编码 `pool/mode/region/种子`（如 `/pool=pure/mode=sticky/region=hk.2`），连接时按同一池选出口，不会串回全量池。入口优选池两份订阅共用，不随纯净池增减。订阅转换（Clash/sing-box 等）会透传 `pool`/`mode`/`region`/`count`/`country`/`ips`/`unique` 参数，转换后节点名自动补回国旗。
 
 ### 故障排查
 
@@ -135,18 +140,18 @@ sg|[2001:db8::1]:443
 | 订阅里没有地区节点 | 池是否拉到：池文件有效行不足 50 行、格式不对、或 `PROXYIP_URL=off` 且没配 `REGIONS` 时就没有地区；`region=` 代码是否写对（写错会被忽略）；刚部署/刚改池时等缓存过期（内存缓存约 1 小时、边缘缓存约 30 分钟；拉取失败后约 2 分钟退避重试）再刷新 |
 | 改了 `REGIONS` 不生效 | 默认 ProxyIP 池拉取成功会整体覆盖 `REGIONS`；要用自己的 `REGIONS` 先把 `PROXYIP_URL` 设为 `off` |
 | 改了优选池不生效 | 面板手动保存过优选（ADD.txt）时手动值优先；在面板把优选存空即恢复用池。池更新后按缓存过期生效（内存约 1 小时、边缘约 30 分钟） |
-| `sticky` 节点出口还会变 | 是否漏了 `per_exit=1`（单独 `sticky` 无效）；该出口是否已被池子删除（被删必然换新）；客户端是否按名固定了节点。池子正常增删时绝大多数节点不变，少数连带调整属预期 |
+| 粘性节点出口还会变 | 该出口是否失活被标记或已被池子删除（都会自动换到其他活 IP）；池更新后失活标记失效。客户端是否按名固定了节点 |
 | `country=` 返回 503 | 确认部署方式带 DO（Wrangler 部署；后台粘贴/Pages 无 DO）、或该国没有可用 CF 出口；冷门国家首次搜索较慢，重复请求订阅会继续找 |
 | 面板配置保存后重启就没了 | KV 没绑或绑定名不是 `KV`；Wrangler 部署时确认 `wrangler.toml` 里 KV 三行已取消注释且 id 填对 |
-| 改版功能突然没了（双池/sticky 失效） | 是否部署了上游 cmliu/liveinaus 的 `_worker.js` 或旧 `custom` 分支文件；重新部署本仓库 `main` 分支即可，KV 配置不丢 |
+| 改版功能突然没了（双池失效） | 是否部署了上游 cmliu/liveinaus 的 `_worker.js` 或旧 `custom` 分支文件；重新部署本仓库 `main` 分支即可，KV 配置不丢 |
 | 出口地区对不上（查 IP 不是节点地区） | ProxyIP 只改变访问 Cloudflare 托管站点时的出口，非 CF 站点仍从 CF 本身出口；用 CF 托管的 IP 查询站验证，或改用代理出口/`country=` 模式 |
-| 节点能连但很慢 | 换 `sticky` 的其他序号节点、或关 `EXIT_ROTATE` 让同站点固定出口；优选入口不佳时在面板手动换优选，或把 `BESTIP_URL` 换成自己的池 |
+| 节点能连但很慢 | 换同地区其他序号节点、或用 `mode=sticky` 固定出口；优选入口不佳时在面板手动换优选，或把 `BESTIP_URL` 换成自己的池 |
 
 ### 与上游的差异
 
 - 上游 [cmliu/edgetunnel](https://github.com/cmliu/edgetunnel)：原版，无地区出口池。
-- [liveinaus/edgetunnel](https://github.com/liveinaus/edgetunnel)：加了 `REGIONS` 地区出口、`do=`/`country=` CF 出口、`per_exit` 固定节点名、`EXIT_ROTATE` 轮换。本仓库 main 在此基础上继续改版。
-- 本仓库 `main`（原 `custom` 已同步至此）：在 liveinaus 基础上加 ProxyIP/CF优选IP 双池运行时拉取（默认 EDT-ONE 公开池，env 可换）、`sticky` 固定出口、节点中文名+国旗、订阅转换参数透传与补旗；面板更新链接改指向本仓库 `main`。面板代码本身未改动，更新请求由 Worker 注入脚本重定向。
+- [liveinaus/edgetunnel](https://github.com/liveinaus/edgetunnel)：加了 `REGIONS` 地区出口、`do=`/`country=` CF 出口。本仓库 main 在此基础上继续改版。
+- 本仓库 `main`（原 `custom` 已同步至此）：在 liveinaus 基础上加 ProxyIP 全量/纯净双池与 CF优选IP 运行时拉取（默认 EDT-ONE 公开池，env 可换）、`pool/region/count/mode` 订阅参数、失活重试标记、节点中文名+国旗、订阅转换参数透传与补旗；面板更新链接改指向本仓库 `main`。面板代码本身未改动，更新请求由 Worker 注入脚本重定向。
 
 ---
 
@@ -175,7 +180,7 @@ Pick a method by the features you need:
 | Pages upload | ✅ | ❌ |
 
 >[!NOTE]
-> 本节的 Release 文件与 Pages zip 由本仓库 `main` 分支自动打包，含双池拉取与 `sticky`；面板「检查更新/一键更新」也指向本仓库 `main`。
+> 本节的 Release 文件与 Pages zip 由本仓库 `main` 分支自动打包，含双池拉取；面板「检查更新/一键更新」也指向本仓库 `main`。
 
 >[!WARNING]
 > ⚠️ **Error 1101**: always deploy with `wrangler deploy --no-bundle`. Bundling strips the trailing comment block in `_worker.js`, and a worker uploaded without it answers every request with 1101 (it stayed broken after a later `--no-bundle` deploy under the same name, so use a new name if this happens).
@@ -265,7 +270,7 @@ Then set **ADMIN** and the **KV** binding in the Pages dashboard and run the scr
 
 Pages > `Create` > `Pages` > `Connect to Git`, pick your fork, production branch `main`, build command empty, build output directory `/`. Every push to `main` then redeploys. Set **ADMIN** + **KV** binding as above. Note this publishes the repo root as static assets alongside `_worker.js`; method A/B upload only `_worker.js`.
 
-Pages cannot define Durable Objects, so `do=` regions and `country=` exits are unavailable here. Proxy `REGIONS`, the dual pools and `sticky` work.
+Pages cannot define Durable Objects, so `do=` regions and `country=` exits are unavailable here. Proxy `REGIONS` and the dual pools work.
 
 </details>
 
@@ -285,14 +290,13 @@ Pages cannot define Durable Objects, so `do=` regions and `country=` exits are u
 | **GO2SOCKS5** | ❌ | `blog.example.com`,`*.ip111.cn`,`*google.com` | 强制走 SOCKS5 的名单 (`*` 为全局，域名用逗号分隔) |
 | **DEBUG** | ❌ | `1`或`true` | **开发者模式**，默认**关闭**调试日志功能（console.log），设置`1`或`true`则**开启**调试日志功能 |
 | **OFF_LOG** | ❌ | `1`或`true` | 默认**开启**KV日志记录功能，设置`1`或`true`则**关闭**日志记录功能 |
-| **BEST_SUB** | ❌ | `1`或`true` | 默认**关闭**作为**优选订阅生成器**的功能，设置`1`或`true`则**开启**该功能 |
 | **PRELOAD_RACE_DIAL** | ❌ | `1`或`true` | 默认**关闭**作为**预加载竞速拨号**的功能，设置`1`或`true`则**开启**该功能 |
 | **TCP_CONCURRENT_DIAL**   | ❌ | `2` | **TCP 并发拨号数**，默认值为`2`；设置后不再根据中国移动网络自动降为单路 |
 | **PROXY_CONCURRENT_DIAL** | ❌ | `1` | **反代并发拨号数**，默认值为`1`；数值越高连接速度越快，但 IP 切换也越频繁 |
 | **REGIONS** | ❌ | `JP\|socks5://user:pass@1.2.3.4:1080` | Exit regions, one `label\|exit` per line. See [Exit regions](#-exit-regions). 改版：默认 ProxyIP 池拉取成功时会整体覆盖它，要用自己的先设 `PROXYIP_URL=off` |
 | **EXIT_SHARDS** | ❌ | `4` | EXIT objects per location hint for `do=` regions, default `4` |
-| **EXIT_ROTATE** | ❌ | `1` or `true` | Pick a random exit for every new connection instead of one per site, default off. See [Exit rotation](#exit-rotation) |
-| **PROXYIP_URL** | ❌ | `https://example.com/proxyip.txt` | 改版：ProxyIP 出口池地址，默认 EDT-ONE 公开池；`off` 关闭自动拉取 |
+| **PROXYIP_URL** | ❌ | `https://example.com/proxyip.txt` | 改版：全量 ProxyIP 出口池地址（`pool=full`），默认 EDT-ONE 公开池；`off` 关闭自动拉取 |
+| **PURE_PROXYIP_URL** | ❌ | `https://example.com/pure.txt` | 改版：纯净 ProxyIP 出口池地址（`pool=pure`），默认 EDT-ONE 公开池；`off` 关闭纯净订阅，不回退全量池 |
 | **BESTIP_URL** | ❌ | `https://example.com/bestip.txt` | 改版：CF 优选入口池地址，默认 EDT-ONE 公开池；`off` 关闭自动拉取，面板手动优选优先 |
 
 ### 🌏 Exit regions
@@ -323,11 +327,11 @@ Choose where each node's traffic leaves the internet from. There are three ways 
 
 #### 1. Country exits (no REGIONS needed)
 
-Add `per_exit=1&country=<code>` to your subscription URL:
+Add `country=<code>` to your subscription URL:
 
 ```
-https://your.domain/sub?token=<token>&per_exit=1&country=sg
-https://your.domain/sub?token=<token>&per_exit=1&country=sg,jp,hk&count=5&ips=2
+https://your.domain/sub?token=<token>&country=sg
+https://your.domain/sub?token=<token>&country=sg,jp,hk&count=5&ips=2
 ```
 
 It returns nodes named `SG-1`, `SG-2`, ... that exit from Cloudflare's IPs in that country.
@@ -363,8 +367,8 @@ SG|proxyip.sg.example.net:443
 - An exit is any proxy segment the worker already understands (`socks5://`, `socks5=`, `s5=`, `gs5=`, `http=`, `https=`, `turn=`, `sstp=`). Anything else is treated as a ProxyIP host (an optional `proxyip=` prefix and comma-separated hosts are accepted).
 - A proxy exit carries **all** traffic for that node. A ProxyIP-only region merges its hosts into one ProxyIP list, which only changes the exit for sites hosted on Cloudflare.
 - Node paths:
-  - `/region=jp`: use the whole JP pool. Each site sticks to one exit (rendezvous hashing on the site's root domain plus UUID), so adding or removing an exit only moves the sites that were on it. If the exit does not connect within 5 s the next one takes over, and a failed exit goes to the back of the queue for 60 s.
-  - `/region=jp.2`: prefer JP exit 2 and fall back to the others only when it fails, so different nodes keep different, stable IPs.
+  - `/pool=full/mode=sticky/region=jp.2`: node seed 2 rendezvous-hashes into the live JP pool, so the node keeps its exit while it stays live; a failed exit is marked dead (per pool+region+exit, until the pool updates) and the next live exit takes over automatically.
+  - `mode=rotate` draws a random live exit for every new connection instead, with the same dead-marking and retry.
   - An unknown label falls back to the normal exit.
 
 #### 3. Cloudflare location regions (`do=`)
@@ -379,20 +383,19 @@ EU|do=eeur
 - `do=<hint>` (or `cf=<hint>`) hands the connection to an EXIT object created with that location hint, so it exits from Cloudflare's IPs near there. Hints: `wnam`, `enam`, `weur`, `eeur`, `apac`, `apac-ne` (JP/KR), `apac-se` (SG/HK), `oc`, `afr`, `me`.
 - Placement is best effort: a hint picks a broad area, not a country. Use country exits when the exact country matters.
 - A Cloudflare-hosted site cannot be reached from a Cloudflare IP directly, so add a `label|proxyip` line to the region if those sites matter; it is used as the fallback.
-- With several `do=` lines, `/region=eu.1` picks the first hint and `/region=eu` picks one at random.
+- With several `do=` lines, the node seed picks the hint (`region=eu.1` first, `region=eu.2` second, wrapping around).
 - `EXIT_SHARDS` (default `4`) spreads concurrent tunnels over that many objects per hint.
 
-#### Exit rotation
+#### Exit mode: sticky / rotate
 
-By default a node keeps the same exit for the same site, which suits logins. Set `EXIT_ROTATE` to `1` to draw a random exit for every new connection, for both proxy pools and ProxyIPs:
+The subscription parameter `mode` picks how a node chooses its exit, for both pools (`pool=full` and `pool=pure`):
 
-- One connection keeps its IP. A page that opens several connections may show several IPs.
-- The draw stays inside the region's pool, so `region=jp` still exits in JP. A pool with one exit has nothing to rotate to.
-- Failover still applies. A pinned node (`/region=jp.2`, or any `per_exit=1` node) of a proxy region keeps its own exit.
+- `mode=sticky` (default): the node seed rendezvous-hashes into the region's live pool. The node keeps its exit while it stays live; when connecting fails, the exit is marked dead and the next live exit is tried automatically. Marks are keyed by pool+region+exit and stop counting when the pool updates.
+- `mode=rotate`: every new connection draws a random live exit. One connection keeps its IP; a page that opens several connections may show several IPs. Failures are marked and retried the same way.
+- The draw stays inside the chosen pool and region, so `pool=pure&region=hk` only exits through pure HK exits. A region whose exits all leave the pure pool disappears from pure subscriptions on refresh.
 - `do=` and `country=` exits are not affected.
 
-Subscription parameters are listed in the Chinese table above （订阅参数）; `region`/`per_exit`/`sticky`/`count`/`country`/`ips`/`unique` pass through to the subscription converter.
-
+Subscription parameters are listed in the Chinese table above （订阅参数）; `pool`/`mode`/`region`/`count`/`country`/`ips`/`unique` pass through to the subscription converter.
 
 ---
 
