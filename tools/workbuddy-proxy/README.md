@@ -5,7 +5,7 @@ VLESS+WS 节点，不能直接粘贴导入。本目录的脚本在 WorkBuddy 所
 用 sing-box 做转换层：
 
 ```
-EDT sticky 订阅（每地区 -1/-2 两个出口）
+EDT 粘性订阅（每地区两个节点）
         ↓  edt-workbuddy-proxy.py 拉取并生成配置
 sing-box：每地区一个 127.0.0.1 socks 入口，路由到该地区 urltest 组
         ↓  socks5h://127.0.0.1:<端口>
@@ -27,10 +27,10 @@ install -m 644 edt-workbuddy-singbox.service edt-workbuddy-refresh.service \
   edt-workbuddy-refresh.timer /etc/systemd/system/
 
 # 订阅链接只放 env 文件（600），不要写进仓库或日志。
-# 用自用 sticky 订阅原样链接（per_exit/sticky/count 参数都保留，
-# 去掉 per_exit 会变成全量节点）；脚本以 UA sing-box 拉取 JSON 格式。
+# 用粘性订阅链接（pool/mode/count 参数按需保留）；
+# 脚本以 UA sing-box 拉取 JSON 格式。
 cat > /etc/edt-workbuddy/env <<'ENV'
-EDT_SUB_URL=https://<你的EDT域名>/sub?token=<token>&per_exit=1&sticky=1&count=2
+EDT_SUB_URL=https://<你的EDT域名>/sub?token=<token>&pool=full&mode=sticky&count=2
 EDT_BASE_PORT=18200
 ENV
 chmod 600 /etc/edt-workbuddy/env
@@ -57,8 +57,8 @@ python3 /opt/edt-workbuddy/edt-workbuddy-proxy.py --print-pool --from-config
 ## 说明
 
 - `EDT_OUT` 如改路径，须同步改 refresh.service 的 `ReadWritePaths`。
-- 刷新定时器每 6 小时拉一次订阅；配置变化才重启 sing-box。sticky 出口
-  随 ProxyIP 池变化重新钉选，靠刷新跟上。
+- 刷新定时器每 6 小时拉一次订阅；配置变化才重启 sing-box。粘性出口
+  由节点种子在活池中选定，失效自动重试其他活出口。
 - 地区数量变化时端口映射会平移，WorkBuddy 池里已导入的端口含义随之
   变化；地区增减后重新打印导入行核对。
 - sing-box 以 root 运行：配置含订阅 uuid/ws path、权限 600，非 root 读不了；
